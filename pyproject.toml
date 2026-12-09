@@ -15,14 +15,13 @@ dependencies = [
 ]
 
 [project.scripts]
-job-insights = "server:main"
+job-insights = "server.server:main"
 
 [dependency-groups]
 dev = ["pytest>=8,<9"]
 
 [tool.setuptools]
-packages = ["job_insights"]
-py-modules = ["blind_client", "myvisajobs_client", "server"]
+packages = ["job_insights", "client", "server"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

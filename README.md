@@ -22,9 +22,9 @@ any thread.
 
 **Title:** MCP Job Insights
 
-**Registry name:** `io.github.BrandonLiang/mcp-job-insights`
+**Registry name:** `io.github.sustainablenlp/mcp-job-insights`
 
-**Short description:** Use one MCP interface to request a ten-topic company deep dive with source-linked Blind evidence.
+**Short description:** Research companies with public Blind discussions and MyVisaJobs visa filing evidence.
 
 **Detailed description:** MCP Job Insights gives an agent a focused set of
 tools for researching companies across ten workplace areas: immigration
@@ -45,7 +45,7 @@ registered alongside this one; its tools are not bundled here.
 `0.1.0`, Python `>=3.12,<3.13`, `uvx` runtime, and stdio transport. No API key
 is required. Registry publishing is planned under M5.
 
-<!-- mcp-name: io.github.BrandonLiang/mcp-job-insights -->
+<!-- mcp-name: io.github.sustainablenlp/mcp-job-insights -->
 
 | Tool | Source | What it does |
 |---|---|---|
@@ -70,10 +70,11 @@ benchmarking tools and paid-plan access. See Milestone M1 below.
 The project exposes the same research behavior through two separate
 interfaces: public MCP tools for agents and an internal, importable Python
 library API for downstream code. The library owns source clients and research
-orchestration; `server.py` stays a thin FastMCP adapter. This keeps business
-logic independent of the transport and avoids maintaining separate agent and
-library implementations. See [DESIGN.md](DESIGN.md) for the boundary and
-current M0 API.
+orchestration; source clients live in `client/`, while `server/server.py` is
+the thin FastMCP adapter and `server/server.json` is the Registry manifest.
+This keeps business logic independent of the transport and avoids maintaining
+separate agent and library implementations. See [DESIGN.md](DESIGN.md) for the
+boundary and current API.
 
 Downstream Python callers use the same API without starting an MCP session:
 
@@ -160,13 +161,16 @@ rather than evading it. Benefits detail has no good aggregator anywhere.
 Release the Python package and publish its install metadata to the
 [official MCP Registry](https://registry.modelcontextprotocol.io/):
 
-1. The proposed identity is `io.github.BrandonLiang/mcp-job-insights`; keep
-   its `mcp-name` marker synchronized with the PyPI package README. The
-   Registry verifies that marker to confirm the package matches the listing.
+1. The identity is `io.github.sustainablenlp/mcp-job-insights`, matching the
+   repository's current GitHub organization. Keep its `mcp-name` marker
+   synchronized with this PyPI package README; the Registry verifies that
+   marker against the listing. GitHub Actions OIDC publishing from this
+   organization repository authenticates the `io.github.sustainablenlp/*`
+   namespace.
 2. On a version tag, GitHub Actions runs unit and integration checks, builds
    the Python distribution, and publishes the matching version to PyPI using
    PyPI Trusted Publishing.
-3. The same release workflow validates and publishes `server.json` with
+3. The same release workflow validates and publishes `server/server.json` with
    `mcp-publisher` using GitHub OIDC. The manifest references the exact PyPI
    version, `uvx` runtime, and stdio transport.
 4. Verify the listing in the Registry and update the user installation guide
@@ -245,9 +249,9 @@ The matching make targets select those directories directly.
 
 ## CI and releases
 
-GitHub Actions runs `make test` and validates `server.json` on pushes and pull
+GitHub Actions runs `make test` and validates `server/server.json` on pushes and pull
 requests. The tagged release workflow (`v*`) checks that the Git tag,
-`pyproject.toml`, and `server.json` versions match; runs the same checks; builds
+`pyproject.toml`, and `server/server.json` versions match; runs the same checks; builds
 the Python distributions; publishes the package to PyPI; then publishes the
 registry listing using GitHub OIDC. It does not run the live Blind e2e check
 during CI.
@@ -256,7 +260,7 @@ Before the first release, configure PyPI Trusted Publishing for this repository
 using workflow `.github/workflows/release.yml` and GitHub environment `pypi`.
 The PyPI project name `job-insights` must be available and owned by this
 project. For each release, bump the versions in `pyproject.toml` and
-`server.json`, then push a matching `vX.Y.Z` tag. The registry version and
+`server/server.json`, then push a matching `vX.Y.Z` tag. The registry version and
 PyPI package version must match exactly.
 
 `pyproject.toml` constrains `mcp[cli]` to version 1 because this server uses
@@ -277,7 +281,7 @@ Claude Code setup below.
 Register this server:
 
 ```bash
-claude mcp add --scope user job-insights -- /path/to/mcp-job-insights/.venv/bin/python /path/to/mcp-job-insights/server.py
+claude mcp add --scope user job-insights -- /path/to/mcp-job-insights/.venv/bin/python /path/to/mcp-job-insights/server/server.py
 ```
 
 Register the free Levels.fyi server separately:
@@ -297,7 +301,7 @@ Or in `~/.claude.json` / `.mcp.json`, together with Levels.fyi (M1):
   "mcpServers": {
     "job-insights": {
       "command": "/path/to/mcp-job-insights/.venv/bin/python",
-      "args": ["/path/to/mcp-job-insights/server.py"]
+      "args": ["/path/to/mcp-job-insights/server/server.py"]
     },
     "levels-fyi": {
       "type": "http",
@@ -320,7 +324,7 @@ In `~/.codex/config.toml`:
 ```toml
 [mcp_servers.job-insights]
 command = "/path/to/mcp-job-insights/.venv/bin/python"
-args = ["/path/to/mcp-job-insights/server.py"]
+args = ["/path/to/mcp-job-insights/server/server.py"]
 
 [mcp_servers.levels-fyi]
 url = "https://mcp.levels.fyi/"

@@ -13,7 +13,7 @@ from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
-SERVER_PATH = REPOSITORY_ROOT / "server.py"
+SERVER_PATH = REPOSITORY_ROOT / "server" / "server.py"
 EXPECTED_TOOLS = {
     "deep_dive_company",
     "get_company_topics",

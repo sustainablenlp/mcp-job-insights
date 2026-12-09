@@ -10,7 +10,7 @@ import sys
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
-SERVER_PATH = os.path.join(os.path.dirname(__file__), "server.py")
+SERVER_PATH = os.path.join(os.path.dirname(__file__), "server", "server.py")
 SERVER_PARAMETERS = StdioServerParameters(
     command=sys.executable,
     args=[SERVER_PATH],

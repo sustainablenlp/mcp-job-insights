@@ -39,4 +39,4 @@ jobs:
           curl --fail --silent --show-error --location \
             "https://github.com/modelcontextprotocol/registry/releases/latest/download/mcp-publisher_linux_amd64.tar.gz" \
             | tar -xz mcp-publisher
-          ./mcp-publisher validate server.json
+          ./mcp-publisher validate server/server.json

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from myvisajobs_client import (
+from client.myvisajobs_client import (
     MyVisaJobsBlocked,
     MyVisaJobsClient,
     MyVisaJobsUnavailable,

@@ -38,7 +38,7 @@ jobs:
 
           tag_version = os.environ["RELEASE_TAG"].removeprefix("v")
           project = tomllib.loads(Path("pyproject.toml").read_text())
-          registry = json.loads(Path("server.json").read_text())
+          registry = json.loads(Path("server/server.json").read_text())
           package_version = project["project"]["version"]
           registry_version = registry["version"]
           pypi_package = registry["packages"][0]
@@ -46,22 +46,22 @@ jobs:
           expected_marker = f'<!-- mcp-name: {registry["name"]} -->'
           if not (tag_version == package_version == registry_version == pypi_version):
               raise SystemExit(
-                  "Release tag, pyproject.toml, and server.json versions must match: "
+                  "Release tag, pyproject.toml, and server/server.json versions must match: "
                   f"tag={tag_version}, package={package_version}, "
                   f"registry={registry_version}, PyPI={pypi_version}"
               )
           if pypi_package["identifier"] != project["project"]["name"]:
-              raise SystemExit("server.json PyPI identifier must match pyproject.toml")
+              raise SystemExit("server/server.json PyPI identifier must match pyproject.toml")
           if expected_marker not in Path("README.md").read_text():
               raise SystemExit("README.md mcp-name marker must match server.json name")
+          PY
 
       - name: Validate MCP Registry manifest
         run: |
           curl --fail --silent --show-error --location \
             "https://github.com/modelcontextprotocol/registry/releases/latest/download/mcp-publisher_linux_amd64.tar.gz" \
             | tar -xz mcp-publisher
-          ./mcp-publisher validate server.json
-          PY
+          ./mcp-publisher validate server/server.json
 
       - name: Run unit and integration checks
         run: make test
@@ -131,4 +131,4 @@ jobs:
       - name: Publish listing using GitHub OIDC
         run: |
           mcp-publisher login github-oidc
-          mcp-publisher publish server.json
+          mcp-publisher publish server/server.json

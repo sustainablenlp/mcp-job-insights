@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import pytest
 
-from blind_client import BlindPost, TOPIC_SLUGS
+from client.blind_client import BlindPost, TOPIC_SLUGS
 from job_insights import JobInsightsAPI
-from myvisajobs_client import LIMITATION_NOTE, SPONSORSHIP_NOTE
+from client.myvisajobs_client import LIMITATION_NOTE, SPONSORSHIP_NOTE
 
 
 class FakeBlindClient:

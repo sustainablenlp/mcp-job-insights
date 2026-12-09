@@ -9,11 +9,16 @@ and returns results to an agent. This lets the same functionality serve both
 agents through MCP tools and downstream Python code through importable library
 APIs, without duplicating behavior or making library callers depend on MCP.
 
-In M0, `job_insights.JobInsightsAPI` is the reusable orchestration API,
-`blind_client.BlindClient` handles public Blind page access and parsing, and
-`server.py` exposes those operations as FastMCP tools. Injecting a
-`BlindClient` into `JobInsightsAPI` keeps the source boundary replaceable and
-makes the library straightforward to test without network access.
+`job_insights.JobInsightsAPI` is the reusable orchestration API,
+`client.blind_client.BlindClient` and `client.myvisajobs_client.MyVisaJobsClient`
+handle public source access and parsing, and `server/server.py` exposes those
+operations as FastMCP tools. Injecting source clients into `JobInsightsAPI`
+keeps source boundaries replaceable and makes the library straightforward to
+test without network access.
+
+The Registry manifest is `server/server.json`. Its `io.github.sustainablenlp/`
+namespace matches the current GitHub organization; the release workflow uses
+GitHub Actions OIDC from the organization's repository to publish it.
 
 ```python
 from job_insights import JobInsightsAPI
@@ -26,8 +31,8 @@ evidence = insights.research_company(
 
 M2 adds ``MyVisaJobsClient`` for public H-1B LCA and green-card LC employer
 filing evidence. ``JobInsightsAPI.visa_sponsorship`` shapes the reusable
-result and ``server.py`` exposes it as one MCP tool. As with Blind, the source
-client owns HTTP policy, caching, request spacing, and HTML parsing. It checks
+result and ``server/server.py`` exposes it as one MCP tool. As with Blind, the
+source client owns HTTP policy, caching, request spacing, and HTML parsing. It checks
 robots.txt before searching and returns a browser fallback when access is
 blocked, permission cannot be verified, or the page layout is unknown. Counts
 are historical filing records, not hires or a guarantee for a role; L-1/O-1

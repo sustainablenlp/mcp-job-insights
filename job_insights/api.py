@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from typing import Any, Protocol
 
-from blind_client import BlindClient, BlindPost, post_to_dict, topics_for_question
-from myvisajobs_client import MyVisaJobsClient, MyVisaJobsSource
+from client.blind_client import BlindClient, BlindPost, post_to_dict, topics_for_question
+from client.myvisajobs_client import MyVisaJobsClient, MyVisaJobsSource
 
 DEFAULT_POST_LIMIT = 10
 MAX_POSTS_PER_AREA = 20
