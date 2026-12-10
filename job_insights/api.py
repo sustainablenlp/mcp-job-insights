@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from typing import Any, Protocol
 
-from blind_client import BlindClient, BlindPost, post_to_dict, topics_for_question
+from client.blind_client import BlindClient, BlindPost, post_to_dict, topics_for_question
+from client.myvisajobs_client import MyVisaJobsClient, MyVisaJobsSource
 
 DEFAULT_POST_LIMIT = 10
 MAX_POSTS_PER_AREA = 20
@@ -30,8 +31,13 @@ class JobInsightsAPI:
     implementation for tests or additional data sources without importing MCP.
     """
 
-    def __init__(self, blind_client: BlindSource | None = None) -> None:
+    def __init__(
+        self,
+        blind_client: BlindSource | None = None,
+        visa_client: MyVisaJobsSource | None = None,
+    ) -> None:
         self._blind = blind_client or BlindClient()
+        self._visa = visa_client or MyVisaJobsClient()
 
     def get_company_topics(self, company: str) -> list[dict[str, str]]:
         """List known topic URLs without making a network request."""
@@ -47,6 +53,12 @@ class JobInsightsAPI:
     def read_blind_post(self, url: str) -> dict[str, str]:
         """Return one public post and available comments, capped by the client."""
         return self._blind.read_blind_post(url)
+
+    def visa_sponsorship(self, company: str) -> dict[str, Any]:
+        """Return public H-1B and green-card filing evidence for an employer."""
+        if not company.strip():
+            raise ValueError("company must not be empty")
+        return self._visa.visa_sponsorship(company.strip())
 
     def research_company(
         self,

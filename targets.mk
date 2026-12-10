@@ -32,10 +32,10 @@ install: update-requirements ## Install the project and development dependencies
 installation: install ## Alias for install
 
 unit: update-requirements ## Run offline unit tests for the Python library API
-	$(VENV)/bin/python -m pytest -m unit
+	$(VENV)/bin/python -m pytest tests/unit
 
 integration: update-requirements ## Verify MCP stdio startup, tool registration, and local tool calls
-	$(VENV)/bin/python -m pytest -m integration
+	$(VENV)/bin/python -m pytest tests/integration
 
 test: unit integration ## Run unit and integration tests (no live Blind requests)
 

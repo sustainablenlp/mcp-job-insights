@@ -55,6 +55,12 @@ def deep_dive_company(
     return api.deep_dive_company(company, areas, max_posts_per_area)
 
 
+@mcp.tool()
+def visa_sponsorship(company: str) -> dict[str, Any]:
+    """Return MyVisaJobs H-1B/green-card filing evidence with a browser fallback."""
+    return api.visa_sponsorship(company)
+
+
 def main() -> None:
     """Run the public MCP stdio adapter."""
     mcp.run()

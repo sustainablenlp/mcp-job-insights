@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from blind_client import BlindClient
+from client.blind_client import BlindClient
 
 
 @pytest.mark.unit

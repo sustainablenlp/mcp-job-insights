@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import pytest
 
-from blind_client import BlindPost, TOPIC_SLUGS
+from client.blind_client import BlindPost, TOPIC_SLUGS
 from job_insights import JobInsightsAPI
+from client.myvisajobs_client import LIMITATION_NOTE, SPONSORSHIP_NOTE
 
 
 class FakeBlindClient:
@@ -30,6 +31,24 @@ class FakeBlindClient:
 
     def read_blind_post(self, url: str) -> dict[str, str]:
         return {"url": url, "title": "Example", "text": "post and comments"}
+
+
+class FakeVisaClient:
+    """In-memory MyVisaJobs source for offline API tests."""
+
+    def __init__(self) -> None:
+        self.calls: list[str] = []
+
+    def visa_sponsorship(self, company: str) -> dict:
+        self.calls.append(company)
+        return {
+            "company": company,
+            "employers": [],
+            "source_url": "https://www.myvisajobs.com/employers/search.aspx",
+            "browser_fallback_url": "https://www.myvisajobs.com/employers/search.aspx",
+            "evidence_note": SPONSORSHIP_NOTE,
+            "l1_o1": {"available": False, "note": LIMITATION_NOTE},
+        }
 
 
 @pytest.mark.unit
@@ -88,3 +107,17 @@ def test_research_rejects_empty_question() -> None:
 
     with pytest.raises(ValueError, match="question must not be empty"):
         api.research_company("Tekion", " ")
+
+
+@pytest.mark.unit
+def test_visa_sponsorship_delegates_and_rejects_empty_company() -> None:
+    source = FakeVisaClient()
+    api = JobInsightsAPI(FakeBlindClient(), source)
+
+    result = api.visa_sponsorship("  Acme Corp  ")
+
+    assert source.calls == ["Acme Corp"]
+    assert result["company"] == "Acme Corp"
+    assert result["l1_o1"]["available"] is False
+    with pytest.raises(ValueError, match="company must not be empty"):
+        api.visa_sponsorship("  ")
