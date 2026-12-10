@@ -147,7 +147,9 @@ includes a browser-search fallback. No access-control workaround is attempted.
 `layoff_history(company)`: dated events with headcounts and sources.
 Sources in order: Layoffs.fyi (community-curated tech layoffs), WARN Act
 filings (60-day advance notice — cuts visible before the news), SEC EDGAR
-8-K Item 2.05 for public companies. Rumors stay labelled as rumors.
+8-K Item 2.05 for public companies. Add TrueUp.io as a supplementary source
+for tech layoff and hiring-trend context; keep official WARN and SEC filings
+as primary evidence where available. Rumors stay labelled as rumors.
 
 ### M4 — Culture / WLB / red flags / benefits via Glassdoor & co. 🧭 PLANNED
 `culture_reviews(company)`: Glassdoor (category ratings, pros/cons,

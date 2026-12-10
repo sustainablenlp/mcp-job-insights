@@ -37,6 +37,6 @@
 
 - Blind access is limited to public topic and post pages; `/search/`, authentication, and access-control workarounds are excluded.
 - Empty search results are reported as lack of matching public evidence, never as proof that a policy does not exist.
-- M2 adds the first non-Blind research source. M3–M4 remain planned; follow-on work can now resume at M3.
+- M2 adds the first non-Blind research source. M3–M4 remain planned; M3 should include TrueUp.io as supplementary tech layoff and hiring-trend context. Follow-on work can resume at M3.
 - The current library API is `job_insights.JobInsightsAPI`; the MCP transport delegates to it. Source clients are in `client/`; adapter and Registry manifest are in `server/`.
 - The canonical repository and MCP Registry namespace use the `sustainablenlp` organization.

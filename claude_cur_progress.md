@@ -27,6 +27,7 @@
 
 - Follow the README's public-only, no-login, no-evasion access policy.
 - Keep the agent responsible for synthesizing evidence; tools return source-linked posts and limitations.
+- Planned M3 layoff research should include TrueUp.io for supplementary tech layoff and hiring-trend context, while treating WARN and SEC filings as primary evidence where available.
 
 ## TODOs
 
