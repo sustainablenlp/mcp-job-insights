@@ -47,6 +47,7 @@ def test_visa_sponsorship_uses_browser_fallback_when_robots_is_unavailable(
     result = client.visa_sponsorship("Acme Corp")
 
     assert result["employers"] == []
+    assert result["status"] == "unavailable"
     assert result["browser_fallback_url"].endswith("CompanyName=Acme+Corp")
     assert "Could not verify robots.txt" in result["access_note"]
     client.close()
@@ -70,5 +71,26 @@ def test_disallowed_search_returns_browser_fallback_without_fetching(
     result = client.visa_sponsorship("Acme")
 
     assert result["employers"] == []
+    assert result["status"] == "blocked"
     assert "robots disallows" in result["access_note"]
     client.close()
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("html", "status"), [
+    ("<table><tr><th>Employer</th><th>H-1B</th><th>Green Card</th></tr>"
+     "<tr><td colspan='3'>No employers found.</td></tr></table>", "no_match"),
+    ("<main>No employers found.</main>", "unrecognized"),
+])
+def test_search_reports_empty_only_when_employer_table_confirms_it(
+    tmp_path, monkeypatch: pytest.MonkeyPatch, html: str, status: str
+) -> None:
+    client = MyVisaJobsClient(cache_dir=tmp_path)
+    monkeypatch.setattr(client, "_get_allowed", lambda _: html)
+    try:
+        result = client.visa_sponsorship("Acme")
+    finally:
+        client.close()
+
+    assert result["status"] == status
+    assert result["browser_fallback_url"].endswith("CompanyName=Acme")

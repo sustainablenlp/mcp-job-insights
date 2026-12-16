@@ -2,6 +2,12 @@
 
 ## Progress
 
+- Fixed the three `m3` review findings with regressions for WARN legal entity collisions, robots wildcard precedence, and duplicate sponsorship employer names.
+
+- Confirmed the M1 and M2 design. M1 uses a separately configured Levels.fyi server. The shared Sponsorship module exposes both MCP tools, preserves the combined filing fields for visa callers, and reports ambiguous employer candidates and source access status.
+
+- Implemented M3 layoff history in `job_insights` and the MCP adapter on `m3`, with public Indiana WARN notices, recent SEC Item 2.05 filing leads, and browser links for Layoffs.fyi and TrueUp.
+
 - On branch `m2`, implemented M2 MyVisaJobs employer filing evidence through `visa_sponsorship(company)`, including robots fail-closed handling, caching/spacing, provenance, browser fallback, and offline test coverage. PR #2 is open; 13 unit tests and 1 MCP stdio integration test pass.
 - Diagnosed PR #2 CI failure: MCP Registry validation enforces a 100-character manifest description limit. Shortened it and pushed the fix.
 - Separated test files into `tests/unit/` and `tests/integration/`; changed the corresponding make targets to run those paths directly and documented the layout. Unit passed (13 tests) and integration passed (1 test); adjusted the integration harness repository-root path to match the new nesting.
@@ -27,7 +33,7 @@
 
 - Follow the README's public-only, no-login, no-evasion access policy.
 - Keep the agent responsible for synthesizing evidence; tools return source-linked posts and limitations.
-- Planned M3 layoff research should include TrueUp.io for supplementary tech layoff and hiring-trend context, while treating WARN and SEC filings as primary evidence where available.
+- Use TrueUp and Layoffs.fyi as supplementary browser sources. Keep filing dates distinct from scheduled effective dates and leave undisclosed headcounts empty.
 
 ## TODOs
 

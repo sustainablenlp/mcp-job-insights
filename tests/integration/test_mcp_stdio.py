@@ -17,6 +17,8 @@ SERVER_PATH = REPOSITORY_ROOT / "server" / "server.py"
 EXPECTED_TOOLS = {
     "deep_dive_company",
     "get_company_topics",
+    "green_card_sponsorship",
+    "layoff_history",
     "read_blind_post",
     "research_company",
     "search_blind",
@@ -43,9 +45,19 @@ async def _check_stdio(parameters: StdioServerParameters) -> None:
             await session.initialize()
             tools = await session.list_tools()
             assert {tool.name for tool in tools.tools} == EXPECTED_TOOLS
+            for tool in tools.tools:
+                if tool.name in {"visa_sponsorship", "green_card_sponsorship"}:
+                    assert "employer_profile_url" in tool.inputSchema["properties"]
+                    assert "employer_profile_url" not in tool.inputSchema["required"]
             result = await session.call_tool(
                 "get_company_topics", {"company": "Tekion"}
             )
             assert not result.isError
             topics = result.structuredContent["result"]
             assert len(topics) == 10
+            invalid = await session.call_tool("layoff_history", {"company": " "})
+            assert invalid.isError
+            assert "company must not be empty" in invalid.content[0].text
+            invalid = await session.call_tool("green_card_sponsorship", {"company": " "})
+            assert invalid.isError
+            assert "company must not be empty" in invalid.content[0].text

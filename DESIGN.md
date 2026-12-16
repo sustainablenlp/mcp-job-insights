@@ -38,6 +38,22 @@ blocked, permission cannot be verified, or the page layout is unknown. Counts
 are historical filing records, not hires or a guarantee for a role; L-1/O-1
 are explicitly outside the public filing data returned here.
 
+`job_insights.sponsorship.SponsorshipResearch` applies the same legal employer
+matching and manual fallback for `visa_sponsorship` and
+`green_card_sponsorship`. The first retains the combined filing fields, and
+the second exposes the labor certification evidence.
+Both accept an optional `employer_profile_url` from the current search
+candidates to resolve duplicate employer names. The URL is used to select a
+result row and is never fetched by the tool.
+
+M3 adds `JobInsightsAPI.layoff_history`. `LayoffResearch` combines independent
+source results and reports coverage and access for each provider. Clients
+under `client/` read Indiana WARN and SEC EDGAR through a shared robots-aware
+HTTP client with a six-hour cache. The two community trackers are browser
+references. The MCP tool delegates to the same library API.
+The HTTP client matches robots groups against its exact product token before
+using the wildcard group. WARN matching keeps different legal suffixes distinct.
+
 Add future sources as separate clients and library services. Keep source
 selection and research orchestration in the library layer; MCP wrappers
 should stay thin and should not contain source-specific business logic.

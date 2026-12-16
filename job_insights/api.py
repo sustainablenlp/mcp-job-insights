@@ -6,6 +6,8 @@ from typing import Any, Protocol
 
 from client.blind_client import BlindClient, BlindPost, post_to_dict, topics_for_question
 from client.myvisajobs_client import MyVisaJobsClient, MyVisaJobsSource
+from job_insights.layoffs import LayoffResearch
+from job_insights.sponsorship import SponsorshipResearch
 
 DEFAULT_POST_LIMIT = 10
 MAX_POSTS_PER_AREA = 20
@@ -23,6 +25,12 @@ class BlindSource(Protocol):
     def read_blind_post(self, url: str) -> dict[str, str]: ...
 
 
+class LayoffSource(Protocol):
+    """Interface for dated layoff evidence and source coverage."""
+
+    def layoff_history(self, company: str) -> dict[str, Any]: ...
+
+
 class JobInsightsAPI:
     """Reusable company research operations for MCP and Python callers.
 
@@ -35,9 +43,11 @@ class JobInsightsAPI:
         self,
         blind_client: BlindSource | None = None,
         visa_client: MyVisaJobsSource | None = None,
+        layoff_source: LayoffSource | None = None,
     ) -> None:
         self._blind = blind_client or BlindClient()
-        self._visa = visa_client or MyVisaJobsClient()
+        self._sponsorship = SponsorshipResearch(visa_client or MyVisaJobsClient())
+        self._layoffs = layoff_source or LayoffResearch()
 
     def get_company_topics(self, company: str) -> list[dict[str, str]]:
         """List known topic URLs without making a network request."""
@@ -54,11 +64,23 @@ class JobInsightsAPI:
         """Return one public post and available comments, capped by the client."""
         return self._blind.read_blind_post(url)
 
-    def visa_sponsorship(self, company: str) -> dict[str, Any]:
+    def visa_sponsorship(
+        self, company: str, employer_profile_url: str | None = None
+    ) -> dict[str, Any]:
         """Return public H-1B and green-card filing evidence for an employer."""
+        return self._sponsorship.visa_sponsorship(company, employer_profile_url)
+
+    def green_card_sponsorship(
+        self, company: str, employer_profile_url: str | None = None
+    ) -> dict[str, Any]:
+        """Return public employer labor certification evidence."""
+        return self._sponsorship.green_card_sponsorship(company, employer_profile_url)
+
+    def layoff_history(self, company: str) -> dict[str, Any]:
+        """Return dated layoff evidence, provenance, and coverage for an employer."""
         if not company.strip():
             raise ValueError("company must not be empty")
-        return self._visa.visa_sponsorship(company.strip())
+        return self._layoffs.layoff_history(company.strip())
 
     def research_company(
         self,

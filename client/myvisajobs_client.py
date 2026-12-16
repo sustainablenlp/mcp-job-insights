@@ -37,6 +37,11 @@ LIMITATION_NOTE = (
     "L-1 and O-1 have no comparable public employer filing database in this tool. "
     "Confirm current role and location policies with the employer."
 )
+NO_RESULTS_MESSAGES = {
+    "no employers found",
+    "no matching employers were found",
+    "no records found",
+}
 
 
 class MyVisaJobsError(RuntimeError):
@@ -189,7 +194,8 @@ class MyVisaJobsClient:
             if not match:
                 continue
             profile_url = urljoin(BASE_URL, link["href"])
-            if urlparse(profile_url).hostname != "www.myvisajobs.com":
+            profile = urlparse(profile_url)
+            if profile.scheme != "https" or profile.netloc != "www.myvisajobs.com":
                 continue
             rows.append(
                 {
@@ -211,34 +217,52 @@ class MyVisaJobsClient:
     def visa_sponsorship(self, company: str) -> dict[str, Any]:
         """Search public employer results and return filing counts with provenance."""
         url = self._search_url(company)
+        evidence = {
+            "company": company,
+            "source": "MyVisaJobs public employer search",
+            "source_url": url,
+            "employers": [],
+            "l1_o1": {"available": False, "note": LIMITATION_NOTE},
+            "evidence_note": SPONSORSHIP_NOTE,
+            "browser_fallback_url": url,
+        }
         try:
             html = self._get_allowed(url)
-            employers = self._parse_employers(html, company)
-            if not employers:
-                raise MyVisaJobsUnavailable(
-                    "MyVisaJobs page layout did not contain recognizable employer filing rows."
-                )
+        except MyVisaJobsBlocked as exc:
+            return {**evidence, "status": "blocked", "access_note": str(exc)}
+        except MyVisaJobsError as exc:
+            return {**evidence, "status": "unavailable", "access_note": str(exc)}
+
+        employers = self._parse_employers(html, company)
+        if employers:
             return {
-                "company": company,
-                "source": "MyVisaJobs public employer search",
-                "source_url": url,
+                **evidence,
+                "status": "searched",
                 "employers": employers,
-                "l1_o1": {"available": False, "note": LIMITATION_NOTE},
-                "evidence_note": SPONSORSHIP_NOTE,
-                "browser_fallback_url": url,
                 "access_note": "Automated public-page access was permitted by robots.txt.",
             }
-        except MyVisaJobsError as exc:
-            return {
-                "company": company,
-                "source": "MyVisaJobs public employer search",
-                "source_url": url,
-                "employers": [],
-                "l1_o1": {"available": False, "note": LIMITATION_NOTE},
-                "evidence_note": SPONSORSHIP_NOTE,
-                "browser_fallback_url": url,
-                "access_note": str(exc),
-            }
+        if _explicit_no_results(html):
+            return {**evidence, "status": "no_match", "access_note": "Search reported no results."}
+        return {
+            **evidence,
+            "status": "unrecognized",
+            "access_note": "MyVisaJobs page layout did not contain recognizable employer filing rows.",
+        }
+
+
+def _explicit_no_results(html: str) -> bool:
+    """Recognize an explicit empty message inside an employer results table."""
+    soup = BeautifulSoup(html, "html.parser")
+    for table in soup.find_all("table"):
+        heading = re.sub(r"[^a-z0-9]+", " ", " ".join(
+            cell.get_text(" ", strip=True).lower() for cell in table.find_all("th")
+        ))
+        if "employer" in heading and "green card" in heading and re.search(r"\bh\s*1b\b", heading):
+            for cell in table.select("td[colspan]"):
+                message = " ".join(cell.get_text(" ", strip=True).casefold().split()).rstrip(".")
+                if message in NO_RESULTS_MESSAGES:
+                    return True
+    return False
 
 
 def _number(value: str) -> int:

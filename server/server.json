@@ -2,7 +2,7 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.sustainablenlp/mcp-job-insights",
   "title": "MCP Job Insights",
-  "description": "Research companies with public Blind discussions and MyVisaJobs visa filing evidence.",
+  "description": "Research companies using Blind discussions, visa filing evidence, and public layoff records.",
   "repository": {
     "url": "https://github.com/sustainablenlp/mcp-job-insights",
     "source": "github"

@@ -2,6 +2,13 @@
 
 ## Current state
 
+- Addressed the `m3` review findings: WARN preserves legal suffixes, robots groups match the exact product token, and both sponsorship tools accept a profile selector from the current candidates.
+
+- Added `green_card_sponsorship` alongside `visa_sponsorship` on `m3`. Both share conservative legal employer matching and explicit source statuses. Updated M1 guidance for verifying the separately configured Levels.fyi tools and interpreting compensation data.
+
+- Implemented M3 on `m3` from merged `origin/main`. The library and MCP tool return Indiana WARN notices and recent SEC EDGAR restructuring filing leads, with manual links for Layoffs.fyi and TrueUp.
+- Live Indiana verification returned two American Woodmark notices. SEC is covered by offline fixtures and requires an operator contact email for a live check.
+
 - Implemented M2 `visa_sponsorship(company)` with a MyVisaJobs source client, filing-count parser, explicit L-1/O-1 limitation, source links, and browser fallback when automated access is disallowed or cannot be verified. PR #2 is open.
 - PR #2 check failure isolated to Registry manifest description exceeding the 100-character limit; shortened the description to satisfy the validator.
 - Split automated tests into `tests/unit/` and `tests/integration/`; updated make targets and README to select/document directories directly. Unit passed (13 tests) and integration passed (1 test) after adjusting the integration harness root path.
@@ -37,6 +44,6 @@
 
 - Blind access is limited to public topic and post pages; `/search/`, authentication, and access-control workarounds are excluded.
 - Empty search results are reported as lack of matching public evidence, never as proof that a policy does not exist.
-- M2 adds the first non-Blind research source. M3–M4 remain planned; M3 should include TrueUp.io as supplementary tech layoff and hiring-trend context. Follow-on work can resume at M3.
+- Automated WARN coverage covers Indiana. SEC requests require an operator contact email and a verifiable robots policy. TrueUp and Layoffs.fyi are supplementary browser sources. M4 remains planned.
 - The current library API is `job_insights.JobInsightsAPI`; the MCP transport delegates to it. Source clients are in `client/`; adapter and Registry manifest are in `server/`.
 - The canonical repository and MCP Registry namespace use the `sustainablenlp` organization.
