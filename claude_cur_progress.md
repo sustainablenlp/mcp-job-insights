@@ -2,6 +2,8 @@
 
 ## Progress
 
+- Aligned Python setup and CI with the cookiecutter skill. Kept uv, switched release artifacts to OCI images on GHCR, added `make run` and `make tests`, and retained the earlier command aliases.
+
 - Fixed the three `m3` review findings with regressions for WARN legal entity collisions, robots wildcard precedence, and duplicate sponsorship employer names.
 
 - Confirmed the M1 and M2 design. M1 uses a separately configured Levels.fyi server. The shared Sponsorship module exposes both MCP tools, preserves the combined filing fields for visa callers, and reports ambiguous employer candidates and source access status.
@@ -25,7 +27,7 @@
 - Implemented `JobInsightsAPI` in `job_insights/`, kept the MCP server entry point as a thin adapter, and added `DESIGN.md`.
 - Added Python 3.12 uv project metadata and lock, exported requirements, Make targets, and offline unit/integration tests.
 - Verification: 5 unit tests and 1 MCP stdio integration test pass; fresh-cache live e2e passes against Blind.
-- Added GitHub Actions CI for PR/branch unit and integration checks and a tagged PyPI/Registry release pipeline using OIDC. Added the Registry manifest and proposed listing copy in README; M5 remains pending until PyPI/Registry configuration and publication.
+- Added GitHub Actions CI for unit and integration checks plus tagged GHCR image and MCP Registry publication. M5 remains pending until the first public image and listing are available.
 - Addressed the self-review finding in `test_client.py`: e2e now requires non-empty post text and applies the size cap without requiring a comment label on the selected post.
 - Commit `9ce9559` pushed to `origin/init`; it updates the existing PR head. Working tree is clean.
 

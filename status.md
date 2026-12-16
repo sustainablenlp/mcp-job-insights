@@ -2,6 +2,8 @@
 
 ## Current state
 
+- Adopted the cookiecutter Make interface with separate environment creation, dependency sync, offline tests, and stdio launch. CI and release share `make tests`. Tagged releases build a multi-platform OCI image, publish it to GHCR, and publish its install listing to the official MCP Registry.
+
 - Addressed the `m3` review findings: WARN preserves legal suffixes, robots groups match the exact product token, and both sponsorship tools accept a profile selector from the current candidates.
 
 - Added `green_card_sponsorship` alongside `visa_sponsorship` on `m3`. Both share conservative legal employer matching and explicit source statuses. Updated M1 guidance for verifying the separately configured Levels.fyi tools and interpreting compensation data.
@@ -27,18 +29,15 @@
 - README now documents the free Levels.fyi individual MCP setup for Claude Code, and distinguishes it from the separate employer benchmark MCP endpoint.
 - Added planned M5 for packaging and publishing `mcp-job-insights` to the official MCP Registry, and documented registry-based installation as the planned end-user path while retaining local setup instructions for contributors.
 - Added `update-requirements` as the shared prerequisite for documented make commands. It creates or validates the Python 3.12 venv, then synchronizes `requirements.txt` into it before running the requested task.
-- Expanded M5 in README with Registry identity and PyPI ownership marker, versioned PyPI release, `server/server.json` packaging/validation, `mcp-publisher` publishing, and Registry verification/install-guide updates.
-- Added GitHub Actions CI for unit/integration checks on pushes and pull requests, plus a version-checked tagged release pipeline for PyPI Trusted Publishing and MCP Registry OIDC publication. Added the registry listing draft at `server/server.json`. External setup remains: configure PyPI Trusted Publishing and confirm the package name is available.
-- Release preparation checks now also ensure `server/server.json` references the pyproject PyPI name and that the README's `mcp-name` marker matches the Registry identity.
 
 ## Active work
 
-- CI workflows and the Registry manifest draft are implemented; first package/Registry publication is still pending external account configuration.
+- CI workflows and the Registry manifest draft are implemented; the first GHCR image and Registry listing are pending a version tag and public image visibility.
 
 ## Next steps
 
-1. Configure PyPI Trusted Publishing for `sustainablenlp/mcp-job-insights` with workflow `.github/workflows/release.yml` and environment `pypi`.
-2. Confirm the PyPI distribution name `job-insights` is available/owned, then publish a version-matched `vX.Y.Z` tag after CI is green.
+1. Push a matching `vX.Y.Z` tag after CI passes.
+2. Confirm the GHCR image is public and rerun the MCP Registry job if this is the first publication.
 
 ## Key decisions
 

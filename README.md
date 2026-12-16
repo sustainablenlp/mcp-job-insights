@@ -41,11 +41,10 @@ EDGAR restructuring filings. The server does not log in or use Blind's
 `/search/` endpoint. Company review sites remain planned for M4. Levels.fyi is a separate MCP server that can be
 registered alongside this one; its tools are not bundled here.
 
-**Initial package metadata:** PyPI distribution `job-insights`, version
-`0.1.0`, Python `>=3.12,<3.13`, `uvx` runtime, and stdio transport. No API key
-is required. Registry publishing is planned under M5.
-
-<!-- mcp-name: io.github.sustainablenlp/mcp-job-insights -->
+**Install metadata:** Version `0.1.0` uses the GHCR image
+`ghcr.io/sustainablenlp/mcp-job-insights:0.1.0` and stdio transport. The
+image includes Python 3.12 and runs on Linux amd64 or arm64. No API key is
+needed for local startup. Registry publishing is planned under M5.
 
 | Tool | Source | What it does |
 |---|---|---|
@@ -197,32 +196,20 @@ blocks automation, the tool reports the block and the browser fallback
 rather than evading it. Benefits detail has no good aggregator anywhere.
 
 ### M5 — Publish to the official MCP Registry 🧭 PLANNED
-Release the Python package and publish its install metadata to the
-[official MCP Registry](https://registry.modelcontextprotocol.io/):
 
-1. The identity is `io.github.sustainablenlp/mcp-job-insights`, matching the
-   repository's current GitHub organization. Keep its `mcp-name` marker
-   synchronized with this PyPI package README; the Registry verifies that
-   marker against the listing. GitHub Actions OIDC publishing from this
-   organization repository authenticates the `io.github.sustainablenlp/*`
-   namespace.
-2. On a version tag, GitHub Actions runs unit and integration checks, builds
-   the Python distribution, and publishes the matching version to PyPI using
-   PyPI Trusted Publishing.
-3. The same release workflow validates and publishes `server/server.json` with
-   `mcp-publisher` using GitHub OIDC. The manifest references the exact PyPI
-   version, `uvx` runtime, and stdio transport.
-4. Verify the listing in the Registry and update the user installation guide
-   to install `mcp-job-insights` through an MCP client that supports Registry
-   listings. Keep the local setup below for development and contributing.
+The [official MCP Registry](https://registry.modelcontextprotocol.io/) lists
+`io.github.sustainablenlp/mcp-job-insights`. Its install metadata points to a
+versioned OCI image in GitHub Container Registry (GHCR). The server runs locally
+over stdio using the client's container runtime.
 
-Before enabling releases, configure a PyPI Trusted Publisher for this GitHub
-repository and the release workflow's `pypi` environment. Registry publishing
-uses the repository's GitHub identity and requires the release workflow's
-`id-token: write` permission.
-
-The Registry stores metadata, not the package itself. Clients use the listing
-to obtain the PyPI distribution and launch this stdio server locally.
+1. The release workflow checks the tag and manifest, runs the offline suites,
+   and builds an OCI image for Linux amd64 and arm64.
+2. A separate job publishes the built image to GHCR using the repository's
+   GitHub Actions credentials. The image includes the ownership label
+   `io.modelcontextprotocol.server.name=io.github.sustainablenlp/mcp-job-insights`.
+3. Once the image is publicly accessible, the release workflow publishes
+   `server/server.json` to the MCP Registry using GitHub OIDC. It then checks
+   that the published version points to the expected image.
 
 ## How it works (the honest version)
 
@@ -277,30 +264,43 @@ and `requirements.txt` is an exported compatibility file. The server keeps
 its six-hour response cache under `~/.cache/job-insights` by default. Set
 `JOB_INSIGHTS_CACHE_DIR` to use another writable location.
 
-Every documented make target creates `.venv` if needed and installs the locked
-`requirements.txt` dependencies into it before running the requested target.
-Use `make help` to list targets. Common commands are `make resolve`,
-`make update-requirements`, `make update`, `make install`, `make unit`,
-`make integration`, `make e2e`, and `make instructions`. Unit and integration
-tests do not make live Blind requests; `make e2e` does.
-Unit tests live in `tests/unit/`; MCP stdio tests live in `tests/integration/`.
-The matching make targets select those directories directly.
+| Command | Purpose |
+|---|---|
+| `make venv` | Create or validate the Python 3.12 virtual environment. |
+| `make resolve-requirements` | Sync the committed `requirements.txt` into the environment with uv. `make setup`, `make install`, and `make update-requirements` also sync it. |
+| `make` or `make tests` | Sync dependencies and run the offline unit and MCP stdio integration suites. `make test` is an alias. |
+| `make run` | Sync dependencies and start the local MCP server over stdio. |
+| `make unit` / `make integration` | Run `tests/unit/` or `tests/integration/` separately. |
+| `make e2e` | Run the smoke test against public Blind pages. |
+| `make resolve` / `make update` | Resolve from `pyproject.toml` and refresh the lock and export. `update` upgrades within the declared constraints and syncs the environment. |
+| `make help` / `make instructions` | List commands or print the README without installing dependencies. |
+
+Override `PYTHON`, `VENV`, or `VENV_PYTHON` if your Python 3.12 setup is in a
+different location. The generated `.venv/` stays out of Git.
 
 ## CI and releases
 
-GitHub Actions runs `make test` and validates `server/server.json` on pushes and pull
-requests. The tagged release workflow (`v*`) checks that the Git tag,
-`pyproject.toml`, and `server/server.json` versions match; runs the same checks; builds
-the Python distributions; publishes the package to PyPI; then publishes the
-registry listing using GitHub OIDC. It does not run the live Blind e2e check
-during CI.
+GitHub Actions runs `make tests` and validates `server/server.json` on pushes and
+pull requests. For a release, update the version in `pyproject.toml` and both
+the version and image tag in `server/server.json`. Refresh the uv lockfile with
+`make resolve`, then push a matching `vX.Y.Z` tag after CI passes.
 
-Before the first release, configure PyPI Trusted Publishing for this repository
-using workflow `.github/workflows/release.yml` and GitHub environment `pypi`.
-The PyPI project name `job-insights` must be available and owned by this
-project. For each release, bump the versions in `pyproject.toml` and
-`server/server.json`, then push a matching `vX.Y.Z` tag. The registry version and
-PyPI package version must match exactly.
+GHCR packages default to private on first publication. After the first image
+push, [make the GHCR package public](https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility)
+if needed, then rerun the failed **Publish MCP Registry listing** job. The
+job checks anonymous image access before publishing. The workflow uses
+`packages: write` for the GHCR job and `id-token: write` for the MCP Registry job.
+
+After the image is public, configure an MCP client with this stdio command,
+substituting the version you want to run:
+
+```bash
+docker run --rm -i ghcr.io/sustainablenlp/mcp-job-insights:0.1.0
+```
+
+For SEC filings, add `-e JOB_INSIGHTS_SEC_CONTACT_EMAIL` before the image name
+and set that variable in the MCP client's environment. Contributors can
+continue starting the local checkout with `make run`.
 
 `pyproject.toml` constrains `mcp[cli]` to version 1 because this server uses
 the v1 FastMCP API. Resolve and install dependencies through `uv`; use

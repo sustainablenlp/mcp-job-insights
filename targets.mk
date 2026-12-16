@@ -1,46 +1,57 @@
-.PHONY: help venv venv-bootstrap update-requirements setup resolve requirements update install installation unit integration test e2e instructions
+.PHONY: all help venv venv-bootstrap resolve-requirements update-requirements setup resolve requirements update install installation unit integration tests test run e2e instructions
 
-help: update-requirements ## List available project commands
+all: tests ## Run the offline test suites by default
+
+help: ## List available project commands
 	@awk '/^[a-zA-Z0-9_-]+:.*## / { target=$$1; sub(/:.*/, "", target); description=$$0; sub(/^.*## /, "", description); printf "%-16s %s\n", target, description }' targets.mk
 
-venv: update-requirements ## Establish the Python 3.12 virtual environment and install requirements
+venv: ## Create or check the Python 3.12 virtual environment
+	@if [ ! -x "$(VENV_PYTHON)" ]; then \
+		$(PYTHON) -c 'import sys; assert sys.version_info[:2] == (3, 12), "Use Python 3.12"' && \
+		$(PYTHON) -m venv "$(VENV)"; \
+	fi
+	@"$(VENV_PYTHON)" -c 'import sys; assert sys.version_info[:2] == (3, 12), "The virtual environment must use Python 3.12"'
 
-venv-bootstrap:
-	@$(PYTHON) -c 'import sys; assert sys.version_info[:2] == (3, 12), "Use Python 3.12"'
-	@if [ ! -x $(VENV)/bin/python ]; then $(PYTHON) -m venv $(VENV); fi
-	@$(VENV)/bin/python -c 'import sys; assert sys.version_info[:2] == (3, 12), "$(VENV) must use Python 3.12"'
+venv-bootstrap: venv
 
 setup: install ## Create the virtual environment and install project dependencies
 
-update-requirements: venv-bootstrap ## Install requirements.txt into the Python 3.12 virtual environment
-	$(UV) pip sync --python $(VENV)/bin/python requirements.txt
+resolve-requirements: venv ## Sync the locked requirements into the virtual environment
+	@$(UV) pip sync --python "$(VENV_PYTHON)" requirements.txt >&2
 
-resolve: update-requirements ## Resolve dependencies from pyproject.toml and write uv.lock and requirements.txt
-	$(UV) lock --python $(PYTHON)
+update-requirements: resolve-requirements ## Alias for resolve-requirements
+
+resolve: venv ## Resolve dependencies from pyproject.toml and write uv.lock and requirements.txt
+	$(UV) lock --python "$(VENV_PYTHON)"
 	$(UV) export --format requirements.txt --output-file requirements.txt
 
-requirements: update-requirements ## Export the current lockfile to requirements.txt
+requirements: venv ## Export the current lockfile to requirements.txt
 	$(UV) export --format requirements.txt --output-file requirements.txt
 
-update: update-requirements ## Upgrade allowed dependencies, refresh requirements.txt, and sync the environment
-	$(UV) lock --upgrade --python $(PYTHON)
+update: venv ## Upgrade allowed dependencies, refresh requirements.txt, and sync the environment
+	$(UV) lock --upgrade --python "$(VENV_PYTHON)"
 	$(UV) export --format requirements.txt --output-file requirements.txt
-	$(UV) pip sync --python $(VENV)/bin/python requirements.txt
+	$(UV) pip sync --python "$(VENV_PYTHON)" requirements.txt
 
-install: update-requirements ## Install the project and development dependencies into the Python 3.12 environment
+install: resolve-requirements ## Install runtime and development dependencies
 
 installation: install ## Alias for install
 
-unit: update-requirements ## Run offline unit tests for the Python library API
-	$(VENV)/bin/python -m pytest tests/unit
+unit: resolve-requirements ## Run offline unit tests for the Python library API
+	"$(VENV_PYTHON)" -m pytest tests/unit
 
-integration: update-requirements ## Verify MCP stdio startup, tool registration, and local tool calls
-	$(VENV)/bin/python -m pytest tests/integration
+integration: resolve-requirements ## Verify MCP stdio startup, tool registration, and local tool calls
+	"$(VENV_PYTHON)" -m pytest tests/integration
 
-test: unit integration ## Run unit and integration tests (no live Blind requests)
+tests: unit integration ## Run unit and integration tests (no live Blind requests)
 
-e2e: update-requirements ## Run live end-to-end checks against public Blind pages
-	$(VENV)/bin/python test_client.py
+test: tests ## Alias for tests
 
-instructions: update-requirements ## Print the project README and usage instructions
+run: resolve-requirements ## Start the MCP server over stdio
+	@"$(VENV_PYTHON)" -m server.server
+
+e2e: resolve-requirements ## Run live end-to-end checks against public Blind pages
+	"$(VENV_PYTHON)" test_client.py
+
+instructions: ## Print the project README and usage instructions
 	cat README.md

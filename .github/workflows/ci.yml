@@ -32,10 +32,11 @@ jobs:
           enable-cache: true
 
       - name: Run unit and integration checks
-        run: make test
+        run: make tests
 
       - name: Validate MCP Registry manifest
         run: |
+          .venv/bin/python scripts/check_release.py
           curl --fail --silent --show-error --location \
             "https://github.com/modelcontextprotocol/registry/releases/latest/download/mcp-publisher_linux_amd64.tar.gz" \
             | tar -xz mcp-publisher
