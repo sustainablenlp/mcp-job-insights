@@ -11,11 +11,8 @@
   "version": "0.1.0",
   "packages": [
     {
-      "registryType": "pypi",
-      "registryBaseUrl": "https://pypi.org",
-      "identifier": "job-insights",
-      "version": "0.1.0",
-      "runtimeHint": "uvx",
+      "registryType": "oci",
+      "identifier": "ghcr.io/sustainablenlp/mcp-job-insights:0.1.0",
       "transport": {
         "type": "stdio"
       }

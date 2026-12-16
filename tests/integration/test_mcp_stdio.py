@@ -28,6 +28,14 @@ EXPECTED_TOOLS = {
 
 @pytest.mark.integration
 def test_stdio_lists_tools_and_calls_local_topic_api() -> None:
+    if image := os.getenv("JOB_INSIGHTS_TEST_IMAGE"):
+        parameters = StdioServerParameters(
+            command="docker",
+            args=["run", "--rm", "-i", "--network", "none", image],
+        )
+        asyncio.run(_check_stdio(parameters))
+        return
+
     with tempfile.TemporaryDirectory(prefix="job-insights-cache-") as cache_dir:
         environment = os.environ.copy()
         environment["JOB_INSIGHTS_CACHE_DIR"] = cache_dir

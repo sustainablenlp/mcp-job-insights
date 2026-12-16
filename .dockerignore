@@ -1,0 +1,10 @@
+**
+!Dockerfile
+!pyproject.toml
+!uv.lock
+!client/
+!client/*.py
+!job_insights/
+!job_insights/*.py
+!server/
+!server/*.py
