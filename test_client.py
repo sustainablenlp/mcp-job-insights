@@ -22,6 +22,8 @@ EXPECTED_TOOLS = {
     "read_blind_post",
     "research_company",
     "deep_dive_company",
+    "layoff_history",
+    "green_card_sponsorship",
 }
 SMOKE_COMPANY = "Tekion Corp"
 

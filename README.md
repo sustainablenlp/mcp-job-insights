@@ -24,7 +24,7 @@ any thread.
 
 **Registry name:** `io.github.sustainablenlp/mcp-job-insights`
 
-**Short description:** Research companies with public Blind discussions and MyVisaJobs visa filing evidence.
+**Short description:** Research companies using Blind discussions, visa filing evidence, and public layoff records.
 
 **Detailed description:** MCP Job Insights gives an agent a focused set of
 tools for researching companies across ten workplace areas: immigration
@@ -36,9 +36,9 @@ a public thread with `read_blind_post`. Results include source URLs and
 evidence for the agent to synthesize.
 
 The implemented sources are Blind's public company topic and post pages and
-MyVisaJobs public employer filing search. The server does not log in or use
-Blind's `/search/` endpoint. Layoffs.fyi/WARN/SEC EDGAR and review sites remain
-planned M3–M4 sources. Levels.fyi is a separate MCP server that can be
+MyVisaJobs public employer filing search, Indiana WARN notices, and recent SEC
+EDGAR restructuring filings. The server does not log in or use Blind's
+`/search/` endpoint. Company review sites remain planned for M4. Levels.fyi is a separate MCP server that can be
 registered alongside this one; its tools are not bundled here.
 
 **Initial package metadata:** PyPI distribution `job-insights`, version
@@ -55,7 +55,8 @@ is required. Registry publishing is planned under M5.
 | `research_company(company, question, max_posts)` | Blind | **M0 implemented.** Expands a question into the right Blind topics, fetches those topic pages, ranks threads against the question, returns the top threads with sources. The *agent* synthesizes the answer — the tool returns evidence, not a verdict. |
 | `deep_dive_company(company, areas, max_posts_per_area)` | Blind | **M0 implemented.** The full 10-area checklist in one call. Pass `areas` to run a subset. |
 | `visa_sponsorship(company)` | MyVisaJobs public employer search | **M2 implemented.** H-1B LCA and green-card LC filing counts with source links, limitations, and a browser fallback. |
-| `layoff_history(company)` | Layoffs.fyi / WARN / SEC EDGAR | **M3 planned; not implemented here.** Dated layoff events with headcounts and sources. |
+| `green_card_sponsorship(company)` | MyVisaJobs public employer search | **M2 implemented.** Employer labor certification filing evidence, with source links and a browser fallback. |
+| `layoff_history(company)` | Indiana WARN / SEC EDGAR, with tracker links | **M3 implemented with limited coverage.** Dated notice records and restructuring filing leads, with headcounts where reported. |
 | `culture_reviews(company)` | Glassdoor / Fishbowl / Comparably / Reddit | **M4 planned; not implemented here.** Culture, WLB, red flags, benefits from review sites. |
 
 Compensation also comes from a **separate, first-party MCP server**:
@@ -102,7 +103,7 @@ evidence = insights.research_company("Tekion Corp", "culture and WLB")
 
 | Area | Best source | Why |
 |---|---|---|
-| 1. Immigration sponsorship | `visa_sponsorship` (MyVisaJobs) | Counts from DOL/USCIS filings. Blind threads add timelines/anecdotes only. |
+| 1. Immigration sponsorship | `green_card_sponsorship` (MyVisaJobs) | Employer labor certification filing counts. Blind threads can add anecdotes about timelines. |
 | 2. Work authorization | `visa_sponsorship` for H-1B; Blind `work-authorization` topic for L-1/O-1 | No public database exists for L-1/O-1 — anecdotes are the only source, and the tool says so. |
 | 3. Layoffs | `layoff_history` (M3) | Dated, sourced events beat rumors. Rumors stay on Blind, labelled as rumors. |
 | 4. Culture | Blind `culture` + `culture_reviews` (M4) | Blind is strong here; Glassdoor adds rated reviews. Both are self-selected. |
@@ -131,8 +132,13 @@ data and a higher rate limit. The separate employer Compensation Data MCP
 provides advanced benchmarking tools, including percentiles, company
 comparisons and pay ladders, and requires employer access. Register the
 individual server alongside this one using the Claude Code command below.
+Check that your agent harness lists the Levels.fyi server and try a
+compensation lookup after setup. For a company-specific estimate, confirm the
+role, level, and location. Explain when a benchmark covers a broader group
+and show base pay, bonus, and equity separately when the source provides them.
+If Levels.fyi is unavailable, say so and treat any Blind offers as anecdotes.
 
-### M2 — Immigration & work authorization via MyVisaJobs ✅ IMPLEMENTED
+### M2 — Sponsorship via MyVisaJobs ✅ IMPLEMENTED
 `visa_sponsorship(company)` returns MyVisaJobs public employer search evidence
 for H-1B Labor Condition Applications (LCAs) and green-card Labor
 Certifications (LCs), with employer profile and search source URLs. Counts are
@@ -143,13 +149,44 @@ this tool. If MyVisaJobs blocks access, its robots policy cannot be verified,
 or its page layout is unrecognized, the result reports that clearly and
 includes a browser-search fallback. No access-control workaround is attempted.
 
-### M3 — Layoffs via Layoffs.fyi + WARN + EDGAR 🧭 PLANNED
-`layoff_history(company)`: dated events with headcounts and sources.
-Sources in order: Layoffs.fyi (community-curated tech layoffs), WARN Act
-filings (60-day advance notice — cuts visible before the news), SEC EDGAR
-8-K Item 2.05 for public companies. Add TrueUp.io as a supplementary source
-for tech layoff and hiring-trend context; keep official WARN and SEC filings
-as primary evidence where available. Rumors stay labelled as rumors.
+`green_card_sponsorship(company)` uses the same lookup and returns only
+green-card labor certification evidence. Those filings do not establish
+preference category, I-140 petitions, I-485 adjustments, or approvals.
+
+Use the exact legal employer name for either tool. When the search returns
+candidates but cannot identify one exact match, it lists their names and
+profile links. Call the same tool again with the original `company` and the
+chosen candidate's `source_url` as `employer_profile_url`. Counts stay with the matched
+entity and the filing period is unknown when the result does not identify
+one. The status distinguishes a recognized no-match response, a block, an
+unavailable source, and an unrecognized page. Each includes the manual search
+link.
+
+### M3 — Layoff evidence from WARN and EDGAR ✅ IMPLEMENTED
+`layoff_history(company)` returns dated records, their source URLs, and the
+coverage and access status of each source.
+
+- [Indiana WARN notices](https://www.in.gov/dwd/warn-notices/current-warn-notices/)
+  provide affected worker counts where reported. Search with the full legal
+  employer name used on the notice, including its suffix. When a shorter name
+  matches multiple legal entities, the tool lists the names for clarification.
+  Automated WARN coverage is limited to Indiana.
+- [SEC EDGAR](https://www.sec.gov/search-filings/edgar-application-programming-interfaces)
+  provides recent 8-K and 8-K/A Item 2.05 filing leads for an exact issuer name,
+  ticker, or explicit identifier such as `CIK: 0000320193`. Set
+  `JOB_INSIGHTS_SEC_CONTACT_EMAIL` in the server environment to identify requests
+  under the [SEC fair access policy](https://www.sec.gov/search-filings/edgar-search-assistance/accessing-edgar-data).
+  The returned date is the filing date. Review the filing to confirm whether
+  it concerns layoffs and whether it discloses a headcount.
+- [Layoffs.fyi](https://layoffs.fyi/) and [TrueUp](https://www.trueup.io/layoffs)
+  are browser links for supplementary context. Layoffs.fyi uses an embedded
+  tracker and its [press page](https://layoffs.fyi/press/) describes access to
+  full exports. [TrueUp's terms](https://w.trueup.io/terms) restrict automation.
+
+Use WARN and SEC filings as primary evidence where available. Avoid summing
+records across sources because a notice and a filing can describe the same action.
+For broader U.S. coverage use the [state WARN contacts](https://www.dol.gov/agencies/eta/layoffs/warn).
+Blind rumors remain separate from this tool.
 
 ### M4 — Culture / WLB / red flags / benefits via Glassdoor & co. 🧭 PLANNED
 `culture_reviews(company)`: Glassdoor (category ratings, pros/cons,

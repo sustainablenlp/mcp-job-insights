@@ -1,4 +1,4 @@
-"""FastMCP server exposing public Blind company research evidence."""
+"""FastMCP server exposing public company research evidence."""
 
 from __future__ import annotations
 
@@ -56,9 +56,25 @@ def deep_dive_company(
 
 
 @mcp.tool()
-def visa_sponsorship(company: str) -> dict[str, Any]:
-    """Return MyVisaJobs H-1B/green-card filing evidence with a browser fallback."""
-    return api.visa_sponsorship(company)
+def visa_sponsorship(
+    company: str, employer_profile_url: str | None = None
+) -> dict[str, Any]:
+    """Return H-1B/green-card filings. To select a candidate, pass its source URL."""
+    return api.visa_sponsorship(company, employer_profile_url)
+
+
+@mcp.tool()
+def green_card_sponsorship(
+    company: str, employer_profile_url: str | None = None
+) -> dict[str, Any]:
+    """Return green-card labor certifications. Select a candidate by its source URL."""
+    return api.green_card_sponsorship(company, employer_profile_url)
+
+
+@mcp.tool()
+def layoff_history(company: str) -> dict[str, Any]:
+    """Find dated layoff evidence with per-source coverage and browser links."""
+    return api.layoff_history(company)
 
 
 def main() -> None:

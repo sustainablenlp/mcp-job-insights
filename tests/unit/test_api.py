@@ -121,3 +121,66 @@ def test_visa_sponsorship_delegates_and_rejects_empty_company() -> None:
     assert result["l1_o1"]["available"] is False
     with pytest.raises(ValueError, match="company must not be empty"):
         api.visa_sponsorship("  ")
+
+
+@pytest.mark.unit
+def test_sponsorship_tools_select_the_exact_entity_and_preserve_filing_scope(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    source = FakeVisaClient()
+    original_lookup = source.visa_sponsorship
+
+    def lookup(company: str) -> dict:
+        return {**original_lookup(company), "employers": [
+            {
+                "employer": name,
+                "source_url": url,
+                "h1b_lca": {"total_filed": h1b},
+                "green_card_lc": {"total_filed": green_card},
+            }
+            for name, url, h1b, green_card in [
+                ("Acme, Inc.", "https://example.test/inc", 12, 4),
+                ("Acme Labs LLC", "https://example.test/labs", 40, 25),
+            ]
+        ]}
+
+    monkeypatch.setattr(source, "visa_sponsorship", lookup)
+    api = JobInsightsAPI(FakeBlindClient(), source)
+
+    combined = api.visa_sponsorship(" Acme Inc ")
+    green_card = api.green_card_sponsorship("Acme Inc")
+    ambiguous = api.green_card_sponsorship("Acme")
+
+    assert combined["status"] == green_card["status"] == "matched"
+    assert len(combined["employers"]) == 1
+    assert combined["employers"][0]["h1b_lca"] == {"total_filed": 12}
+    assert green_card["employers"] == [{
+        "employer": "Acme, Inc.",
+        "source_url": "https://example.test/inc",
+        "green_card_lc": {"total_filed": 4},
+        "filing_period": None,
+    }]
+    assert "l1_o1" not in green_card
+    assert ambiguous["status"] == "needs_employer_selection"
+    assert ambiguous["employers"] == []
+    assert ambiguous["employer_candidates"] == [
+        {"employer": "Acme, Inc.", "source_url": "https://example.test/inc"},
+        {"employer": "Acme Labs LLC", "source_url": "https://example.test/labs"},
+    ]
+
+    def same_name_lookup(company: str) -> dict:
+        result = lookup(company)
+        result["employers"][1]["employer"] = "Acme Inc"
+        return result
+
+    monkeypatch.setattr(source, "visa_sponsorship", same_name_lookup)
+    selected = api.green_card_sponsorship(
+        "Acme Inc", employer_profile_url="https://example.test/labs"
+    )
+    assert selected["employers"][0]["green_card_lc"] == {"total_filed": 25}
+    combined = api.visa_sponsorship(
+        "Acme Inc", employer_profile_url="https://example.test/labs"
+    )
+    assert combined["employers"][0]["h1b_lca"] == {"total_filed": 40}
+    with pytest.raises(ValueError, match="candidate"):
+        api.green_card_sponsorship("Acme Inc", employer_profile_url="https://example.test/other")

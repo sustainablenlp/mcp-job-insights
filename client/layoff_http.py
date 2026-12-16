@@ -1,0 +1,133 @@
+"""Fetch public layoff evidence with bounded requests and explicit robots checks."""
+
+from __future__ import annotations
+
+import logging
+import re
+import threading
+import time
+from collections import OrderedDict
+from urllib.parse import urlsplit
+
+import httpx
+
+from client.myvisajobs_client import CACHE_TTL_SECONDS, REQUEST_INTERVAL_SECONDS, USER_AGENT
+
+MAX_RESPONSE_BYTES = 10_000_000
+MAX_CACHE_ENTRIES = 32
+REQUEST_TIMEOUT_SECONDS = 10.0
+logger = logging.getLogger(__name__)
+
+
+class SourceAccessError(RuntimeError):
+    """A source could not safely be queried or its response interpreted."""
+
+
+class LayoffHTTP:
+    """Share request spacing and a six-hour in-memory cache across sources."""
+
+    def __init__(self, transport: httpx.BaseTransport | None = None) -> None:
+        self._transport = transport
+        self._cache: OrderedDict[str, tuple[float, str]] = OrderedDict()
+        self._last_request: dict[str, float] = {}
+        self._lock = threading.Lock()
+
+    def fetch(self, url: str, user_agent: str = USER_AGENT) -> str:
+        target = urlsplit(url)
+        if target.scheme != "https" or not target.hostname or target.netloc != target.hostname:
+            raise SourceAccessError("Only public HTTPS source URLs are accepted.")
+        robots_url = f"https://{target.hostname}/robots.txt"
+        with self._lock:
+            try:
+                policy = self._read(robots_url, user_agent)
+                allowed = _robots_allows(policy, target.path, target.query, user_agent)
+            except SourceAccessError as exc:
+                raise SourceAccessError(f"Could not verify robots.txt: {exc}") from exc
+            if not allowed:
+                raise SourceAccessError("robots.txt disallows automated access to this page.")
+            return self._read(url, user_agent)
+
+    def _read(self, url: str, user_agent: str) -> str:
+        now = time.monotonic()
+        cached = self._cache.get(url)
+        if cached and now - cached[0] < CACHE_TTL_SECONDS:
+            self._cache.move_to_end(url)
+            return cached[1]
+        host = urlsplit(url).hostname or ""
+        delay = self._last_request.get(host, 0) + REQUEST_INTERVAL_SECONDS - now
+        if delay > 0:
+            time.sleep(delay)
+        logger.debug("Fetching public layoff source on %s", host)
+        try:
+            with httpx.Client(
+                headers={"User-Agent": user_agent}, timeout=REQUEST_TIMEOUT_SECONDS,
+                follow_redirects=False, transport=self._transport,
+            ) as client:
+                with client.stream("GET", url) as response:
+                    if response.status_code != 200:
+                        raise SourceAccessError(f"Source returned HTTP {response.status_code}.")
+                    body = bytearray()
+                    for chunk in response.iter_bytes(chunk_size=65_536):
+                        body.extend(chunk)
+                        if len(body) > MAX_RESPONSE_BYTES:
+                            raise SourceAccessError("Source exceeded the response size limit.")
+                    content = body.decode(response.encoding or "utf-8", errors="replace")
+        except (httpx.HTTPError, LookupError) as exc:
+            raise SourceAccessError(f"Could not read source on {host}.") from exc
+        finally:
+            self._last_request[host] = time.monotonic()
+        self._cache[url] = (time.monotonic(), content)
+        self._cache.move_to_end(url)
+        if len(self._cache) > MAX_CACHE_ENTRIES:
+            self._cache.popitem(last=False)
+        return content
+
+
+def _robots_allows(policy: str, path: str, query: str, user_agent: str) -> bool:
+    """Apply robots group selection and longest matching path, including wildcards."""
+    if policy.lstrip("\ufeff \n\r\t").startswith("<"):
+        raise SourceAccessError("The robots.txt endpoint returned markup.")
+    groups: list[tuple[list[str], list[tuple[str, bool]]]] = []
+    agents: list[str] = []
+    rules: list[tuple[str, bool]] = []
+    saw_rule = False
+    for line in policy.lstrip("\ufeff").splitlines():
+        field, _, value = line.split("#", 1)[0].partition(":")
+        field, value = field.strip().lower(), value.strip()
+        if field == "user-agent" and value:
+            if saw_rule:
+                groups.append((agents, rules))
+                agents, rules = [], []
+                saw_rule = False
+            agents.append(value.lower())
+        elif field in {"allow", "disallow"} and agents:
+            saw_rule = True
+            if value:
+                rules.append((value, field == "allow"))
+    if agents:
+        groups.append((agents, rules))
+    if not groups:
+        raise SourceAccessError("No recognizable robots.txt policy was returned.")
+
+    agent = user_agent.split("/", 1)[0].lower()
+    target = (path or "/") + (f"?{query}" if query else "")
+    matches = [
+        (0 if name == "*" else len(name), group_rules)
+        for names, group_rules in groups
+        for name in names
+        if name == "*" or name == agent
+    ]
+    if not matches:
+        return True
+    specificity = max(score for score, _ in matches)
+    decisions = []
+    for score, group_rules in matches:
+        if score != specificity:
+            continue
+        for pattern, allow in group_rules:
+            anchored = pattern.endswith("$")
+            pattern = pattern.removesuffix("$")
+            regex = ".*".join(re.escape(piece) for piece in pattern.split("*"))
+            if re.match(regex + (r"\Z" if anchored else ""), target):
+                decisions.append((len(pattern.replace("*", "")), allow))
+    return max(decisions, default=(0, True))[1]
