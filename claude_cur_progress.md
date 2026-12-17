@@ -2,6 +2,15 @@
 
 ## Progress
 
+- Added releases after successful `main` CI. The bot selects a patch only when the version is already released and reuses the tag-based publisher.
+
+- Added local release preparation through `make release`. It prompts for a patch, minor, or major bump, updates the matching versions, refreshes resolved requirements, and asks for a message before committing only the release files. Publication remains a separate tag push after CI passes.
+
+- Fixed genuine empty Blind topics and added exact published-name WARN selection, including suffixless employers.
+
+- Completed M5 on `m5`. Tagged `v0.1.0`, made the GHCR package public after the tested image was pushed, and verified the official MCP Registry entry resolves to the expected stdio image.
+- Added release digest checks for existing GHCR tags and Registry-only retries, plus a stdio smoke test for each published architecture.
+
 - Reproduced and fixed the M4 review findings with offline fixtures for Blind interstitials and robots percent-escape matching.
 
 - Implemented M4 culture, work-life balance, benefits, and red-flag evidence. Glassdoor, Fishbowl, Comparably, Indeed, and Reddit are browser sources. All Blind fetches use the shared `JOB_INSIGHTS_BLIND_PERMISSION=1` gate, and topic links can be built offline without permission.
@@ -32,7 +41,7 @@
 - Implemented `JobInsightsAPI` in `job_insights/`, kept the MCP server entry point as a thin adapter, and added `DESIGN.md`.
 - Added Python 3.12 uv project metadata and lock, exported requirements, Make targets, and offline unit/integration tests.
 - Verification: 5 unit tests and 1 MCP stdio integration test pass; fresh-cache live e2e passes against Blind.
-- Added GitHub Actions CI for unit and integration checks plus tagged GHCR image and MCP Registry publication. M5 remains pending until the first public image and listing are available.
+- Added GitHub Actions CI for unit and integration checks plus tagged GHCR image and MCP Registry publication.
 - Addressed the self-review finding in `test_client.py`: e2e now requires non-empty post text and applies the size cap without requiring a comment label on the selected post.
 - Commit `9ce9559` pushed to `origin/init`; it updates the existing PR head. Working tree is clean.
 

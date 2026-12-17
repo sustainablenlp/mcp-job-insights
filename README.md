@@ -45,7 +45,7 @@ Levels.fyi is a separate MCP server that can be registered alongside this one.
 **Install metadata:** Version `0.1.0` uses the GHCR image
 `ghcr.io/sustainablenlp/mcp-job-insights:0.1.0` and stdio transport. The
 image includes Python 3.12 and runs on Linux amd64 or arm64. No API key is
-needed for local startup. Registry publishing is planned under M5.
+needed for local startup.
 
 | Tool | Source | What it does |
 |---|---|---|
@@ -169,7 +169,8 @@ coverage and access status of each source.
 - [Indiana WARN notices](https://www.in.gov/dwd/warn-notices/current-warn-notices/)
   provide affected worker counts where reported. Search with the full legal
   employer name used on the notice, including its suffix. When a shorter name
-  matches multiple legal entities, the tool lists the names for clarification.
+  matches multiple legal entities, retry with the employer name as published
+  and `warn_exact_employer=true`. This also selects names without a legal suffix.
   Automated WARN coverage is limited to Indiana.
 - [SEC EDGAR](https://www.sec.gov/search-filings/edgar-application-programming-interfaces)
   provides recent 8-K and 8-K/A Item 2.05 filing leads for an exact issuer name,
@@ -217,21 +218,25 @@ want review-site links or culture-specific access statuses. `deep_dive_company`
 returns Blind evidence in its existing checklist format. Anonymous reviews
 are self-selected. Confirm current benefit plan terms with the employer.
 
-### M5 — Publish to the official MCP Registry 🧭 PLANNED
+### M5 — Published to the official MCP Registry ✅ DONE
 
 The [official MCP Registry](https://registry.modelcontextprotocol.io/) lists
 `io.github.sustainablenlp/mcp-job-insights`. Its install metadata points to a
 versioned OCI image in GitHub Container Registry (GHCR). The server runs locally
 over stdio using the client's container runtime.
+Version `0.1.0` is publicly available and the Registry points to the matching
+GHCR image. [Verified Registry entry](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.sustainablenlp%2Fmcp-job-insights/versions/0.1.0)
 
 1. The release workflow checks the tag and manifest, runs the offline suites,
-   and builds an OCI image for Linux amd64 and arm64.
+   and smoke-tests MCP stdio in the built image on Linux amd64 and arm64.
 2. A separate job publishes the built image to GHCR using the repository's
    GitHub Actions credentials. The image includes the ownership label
    `io.modelcontextprotocol.server.name=io.github.sustainablenlp/mcp-job-insights`.
+   The job reuses an existing version tag only when its digest matches the
+   tested image. A version tag that points to different content stops the release.
 3. Once the image is publicly accessible, the release workflow publishes
-   `server/server.json` to the MCP Registry using GitHub OIDC. It then checks
-   that the published version points to the expected image.
+   `server/server.json` to the MCP Registry using GitHub OIDC. It checks the
+   public image digest before publishing, then verifies the listing.
 
 ## How it works (the honest version)
 
@@ -301,6 +306,7 @@ its six-hour response cache under `~/.cache/job-insights` by default. Set
 | `make unit` / `make integration` | Run `tests/unit/` or `tests/integration/` separately. |
 | `make e2e` | Run the smoke test against public Blind pages with Teamblind permission and `JOB_INSIGHTS_BLIND_PERMISSION=1`. |
 | `make resolve` / `make update` | Resolve from `pyproject.toml` and refresh the lock and export. `update` upgrades within the declared constraints and syncs the environment. |
+| `make release` | Choose a patch, minor, or major bump, then enter a commit message for the local release commit. |
 | `make help` / `make instructions` | List commands or print the README without installing dependencies. |
 
 Override `PYTHON`, `VENV`, or `VENV_PYTHON` if your Python 3.12 setup is in a
@@ -309,15 +315,43 @@ different location. The generated `.venv/` stays out of Git.
 ## CI and releases
 
 GitHub Actions runs `make tests` and validates `server/server.json` on pushes and
-pull requests. For a release, update the version in `pyproject.toml` and both
-the version and image tag in `server/server.json`. Refresh the uv lockfile with
-`make resolve`, then push a matching `vX.Y.Z` tag after CI passes.
+pull requests. After successful push CI on the current `main` commit, the
+release bot prepares a patch bump if the current version already has a tag.
+It commits the version files to `main`, pushes the matching tag, and calls
+the workflow that publishes to GHCR and the MCP Registry. If a newer commit
+has reached `main`, the bot skips the stale CI result and waits for that
+commit's CI. The repository must allow the workflow to push to `main` and
+create release tags.
+
+To choose a version explicitly:
+
+1. Run `make release` on your branch and enter `patch`, `minor`, or `major`.
+   The command updates `pyproject.toml` and the version and GHCR image tag
+   in `server/server.json`, then runs `make resolve` to refresh `uv.lock` and
+   `requirements.txt`. At the commit message prompt, enter your own message or
+   press Enter to accept the suggested Conventional Commit message. The command
+   commits only those four files and stops if any already have uncommitted edits.
+   Unrelated staged and unstaged changes stay as they are.
+   If Git rejects the commit, fix the reported issue and commit the prepared
+   release files directly.
+2. Review and merge the generated release commit.
+3. After CI passes on `main`, the bot tags and publishes the prepared version.
+   It does not apply another bump. A manually pushed matching tag also
+   triggers the publishing workflow directly.
 
 GHCR packages default to private on first publication. After the first image
 push, [make the GHCR package public](https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility)
 if needed, then rerun the failed **Publish MCP Registry listing** job. The
-job checks anonymous image access before publishing. The workflow uses
+Registry job can be retried on its own after an image push. It verifies the
+public tag against the digest of the tested image before submitting the listing.
+If a version already points to different image content, use a new version.
+The workflow uses
 `packages: write` for the GHCR job and `id-token: write` for the MCP Registry job.
+
+The source repository is private. The public image contains the Python
+application files, which anyone who pulls the image can inspect. Before
+tagging a release, review the files included by the Dockerfile and
+`.dockerignore` for public distribution.
 
 After the image is public, configure an MCP client with this stdio command,
 substituting the version you want to run:
@@ -338,12 +372,11 @@ the v1 FastMCP API. Resolve and install dependencies through `uv`; use
 
 ## Install from the MCP Registry
 
-Once M5 is complete, find `mcp-job-insights` in the
+Find `io.github.sustainablenlp/mcp-job-insights` in the
 [official MCP Registry](https://registry.modelcontextprotocol.io/) and install
-it through an MCP client that supports registry listings. The registry listing
-will provide the package and transport details the client needs. Registry
-publication and direct installation are planned; until then, use the local
-Claude Code setup below.
+it through an MCP client that supports OCI-backed registry listings. The
+listing supplies the image reference and stdio transport. For clients that
+accept an explicit stdio command, use the Docker invocation above.
 
 ## Use in Claude Code (local checkout)
 

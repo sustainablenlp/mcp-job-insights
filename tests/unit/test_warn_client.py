@@ -61,14 +61,27 @@ def test_warn_retains_legal_suffix_and_requires_a_choice_for_shared_base_names()
         warn_notices("Acme", lambda _: report)
 
 
+def test_warn_exact_employer_can_select_a_published_suffixless_name():
+    report = REPORT.replace("Acme Logistics LLC", "Acme")
+
+    with pytest.raises(SourceAccessError, match="warn_exact_employer=true"):
+        warn_notices("Acme", lambda _: report)
+
+    notices = warn_notices("  ACME  ", lambda _: report, exact_employer=True)
+
+    assert [(notice["company"], notice["headcount"]) for notice in notices] == [("Acme", 80)]
+    assert warn_notices("Acme Incorporated", lambda _: report, exact_employer=True) == []
+
+
 def test_history_returns_warn_evidence_even_when_other_sources_are_unavailable(monkeypatch):
     monkeypatch.delenv("JOB_INSIGHTS_SEC_CONTACT_EMAIL", raising=False)
+    report = REPORT
 
     def reply(request: httpx.Request) -> httpx.Response:
         if request.url.path == "/robots.txt":
             return httpx.Response(200, text="User-agent: *\nDisallow:")
         assert str(request.url) == WARN_URL
-        return httpx.Response(200, text=REPORT)
+        return httpx.Response(200, text=report)
 
     http = LayoffHTTP(transport=httpx.MockTransport(reply))
     result = JobInsightsAPI(layoff_source=LayoffResearch(http)).layoff_history("  Acme  ")
@@ -81,3 +94,9 @@ def test_history_returns_warn_evidence_even_when_other_sources_are_unavailable(m
         "Layoffs.fyi": "browser_only",
         "TrueUp": "browser_only",
     }
+
+    report = REPORT.replace("Acme Logistics LLC", "Acme")
+    transport = httpx.MockTransport(reply)
+    api = JobInsightsAPI(layoff_source=LayoffResearch(LayoffHTTP(transport=transport)))
+    selected = api.layoff_history("Acme", warn_exact_employer=True)
+    assert [(event["company"], event["headcount"]) for event in selected["events"]] == [("Acme", 80)]

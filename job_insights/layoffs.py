@@ -25,11 +25,14 @@ class LayoffResearch:
     def __init__(self, http: LayoffHTTP | None = None) -> None:
         self._http = http if http is not None else LayoffHTTP()
 
-    def layoff_history(self, company: str) -> dict[str, Any]:
+    def layoff_history(self, company: str, *, warn_exact_employer: bool = False) -> dict[str, Any]:
         """Return source-linked records and a status for each provider."""
         contact = os.getenv(SEC_CONTACT_ENV, "").strip()
         sources = [
-            ("WARN", WARN_URL, warn_notices, "Indiana state notices", self._http.fetch),
+            (
+                "WARN", WARN_URL, partial(warn_notices, exact_employer=warn_exact_employer),
+                "Indiana state notices", self._http.fetch,
+            ),
             ("SEC EDGAR", EDGAR_URL, edgar_filings, EDGAR_COVERAGE,
              partial(self._http.fetch, user_agent=f"{USER_AGENT} {contact}")),
         ]

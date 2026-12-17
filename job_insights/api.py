@@ -30,7 +30,7 @@ class BlindSource(Protocol):
 class LayoffSource(Protocol):
     """Interface for dated layoff evidence and source coverage."""
 
-    def layoff_history(self, company: str) -> dict[str, Any]: ...
+    def layoff_history(self, company: str, *, warn_exact_employer: bool = False) -> dict[str, Any]: ...
 
 
 class JobInsightsAPI:
@@ -79,10 +79,12 @@ class JobInsightsAPI:
         """Return public employer labor certification evidence."""
         return self._sponsorship.green_card_sponsorship(company, employer_profile_url)
 
-    def layoff_history(self, company: str) -> dict[str, Any]:
+    def layoff_history(self, company: str, *, warn_exact_employer: bool = False) -> dict[str, Any]:
         """Return dated layoff evidence, provenance, and coverage for an employer."""
         if not company.strip():
             raise ValueError("company must not be empty")
+        if warn_exact_employer:
+            return self._layoffs.layoff_history(company.strip(), warn_exact_employer=True)
         return self._layoffs.layoff_history(company.strip())
 
     def culture_reviews(

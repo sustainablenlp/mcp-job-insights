@@ -128,3 +128,25 @@ def test_topic_search_accepts_an_explicit_empty_topic(
         assert client.search_blind("Acme", "culture") == []
     finally:
         client.close()
+
+
+@pytest.mark.unit
+def test_topic_search_accepts_the_rendered_empty_tekion_topic(
+    tmp_path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Minimal structure from the cached public topic: title, canonical company
+    # posts URL, and topic tabs were present even though no cards were rendered.
+    html = """
+    <title>Tekion Corp Immigration Sponsorship Discussions - Blind</title>
+    <link rel="canonical" href="https://www.teamblind.com/company/Tekion-Corp/posts"/>
+    <div>
+      <h1>Tekion Corp Immigration Sponsorship Discussions</h1>
+      <div><a href="/company/Tekion-Corp/posts/tekion-corp-culture">Culture</a></div>
+    </div>
+    """
+    client = BlindClient(cache_dir=tmp_path)
+    monkeypatch.setattr(client, "_get_allowed", lambda _url: html)
+    try:
+        assert client.search_blind("Tekion Corp", "immigration-sponsorship") == []
+    finally:
+        client.close()

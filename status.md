@@ -2,6 +2,15 @@
 
 ## Current state
 
+- Added patch release automation after successful CI on the current `main` tip. Manually prepared versions publish as selected. The bot pushes a commit and tag together and calls the shared publisher.
+
+- Added interactive `make release` for local version bumps and dependency lock and export updates. It prompts for a commit message and commits only the release files. Publishing starts with a matching tag on the merged commit.
+
+- Addressed the M5 review findings. Blind recognizes the actual rendered empty topic layout. The WARN lookup supports exact published-name selection via `warn_exact_employer`.
+
+- Completed M5. Tag `v0.1.0` points to `1454806`. GitHub Actions built both image architectures, passed the amd64 MCP stdio smoke test, and published the image to GHCR. The package is public and the official Registry entry was verified independently.
+- Hardened future releases on `m5`. Both image architectures now have a stdio gate, release tags are checked against the tested digest, and Registry-only retries verify the existing public image. The checklist explains which files are public through the image.
+
 - Addressed the M4 review findings. Blind distinguishes sign-in and unknown pages from recognized empty topics. Layoff requests honor equivalent robots rules when unreserved characters are percent-encoded.
 
 - Implemented M4 `culture_reviews` in the library and MCP adapter on `m4`. It provides manual review sources by default and public Blind evidence only when the operator confirms permission. Each area reports access separately.
@@ -38,17 +47,17 @@
 
 ## Active work
 
-- CI workflows and the Registry manifest draft are implemented; the first GHCR image and Registry listing are pending a version tag and public image visibility.
+- The first GHCR image and official MCP Registry listing are live.
 
 ## Next steps
 
-1. Push a matching `vX.Y.Z` tag after CI passes.
-2. Confirm the GHCR image is public and rerun the MCP Registry job if this is the first publication.
+1. For the next release, run `make release`, review and merge the generated commit, then push a matching `vX.Y.Z` tag after CI passes.
+2. Confirm the resulting listing points to the new image tag.
 
 ## Key decisions
 
 - Blind access is limited to public topic and post pages; `/search/`, authentication, and access-control workarounds are excluded.
 - Empty search results are reported as lack of matching public evidence, never as proof that a policy does not exist.
-- Automated WARN coverage covers Indiana. SEC requests require an operator contact email and a verifiable robots policy. TrueUp and Layoffs.fyi are supplementary browser sources. M4 remains planned.
+- Automated WARN coverage covers Indiana. SEC requests require an operator contact email and a verifiable robots policy. TrueUp and Layoffs.fyi are supplementary browser sources.
 - The current library API is `job_insights.JobInsightsAPI`; the MCP transport delegates to it. Source clients are in `client/`; adapter and Registry manifest are in `server/`.
 - The canonical repository and MCP Registry namespace use the `sustainablenlp` organization.

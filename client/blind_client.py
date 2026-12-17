@@ -253,10 +253,11 @@ class BlindClient:
         """Filter topic-page posts locally; never use Blind's search endpoint."""
         if not 1 <= limit <= 50:
             raise ValueError("limit must be between 1 and 50")
-        html = self._get_allowed(self.topic_url(company, topic))
+        topic_url = self.topic_url(company, topic)
+        html = self._get_allowed(topic_url)
         soup = BeautifulSoup(html, "html.parser")
         links = soup.select(TOPIC_POST_LINKS)
-        _validate_topic_page(soup, company, topic, has_posts=bool(links))
+        _validate_topic_page(soup, company, topic, topic_url, has_posts=bool(links))
         posts: list[BlindPost] = []
         terms = _terms(query) or list(QUESTION_TOPICS.get(topic, ()))
         seen_urls: set[str] = set()
@@ -315,9 +316,9 @@ class BlindClient:
 
 
 def _validate_topic_page(
-    soup: BeautifulSoup, company: str, topic: str, *, has_posts: bool
+    soup: BeautifulSoup, company: str, topic: str, topic_url: str, *, has_posts: bool
 ) -> None:
-    """Verify topic identity and require post cards or an explicit empty state."""
+    """Verify topic identity and distinguish a rendered empty page from an interstitial."""
     heading = soup.find("h1")
     for label in (soup.title, heading):
         if label is not None and ACCESS_PAGE_LABEL.fullmatch(
@@ -328,11 +329,31 @@ def _validate_topic_page(
     expected = _significant_tokens(f"{company} {topic} Discussions")
     if heading is None or _significant_tokens(heading.get_text(" ", strip=True)) != expected:
         raise BlindUnavailable("Blind returned an unrecognized company topic page.")
-    if not has_posts and not any(
+    if has_posts or any(
         " ".join(re.findall(r"[a-z0-9]+", label.get_text(" ", strip=True).casefold()))
         in TOPIC_EMPTY_LABELS for label in soup.select("h2, p, [role=status]")
     ):
-        raise BlindUnavailable("Blind topic page contained neither posts nor a recognized empty state.")
+        return
+
+    # Blind can render a normal empty topic with its title, canonical company
+    # page and topic navigation but without an empty-state message.
+    canonical = soup.find("link", rel="canonical", href=True)
+    company_posts_url = topic_url.rsplit("/", 1)[0]
+    topic_path_prefix = f"{urlparse(company_posts_url).path.casefold()}/"
+    if (
+        soup.title is not None
+        and _significant_tokens(soup.title.get_text(" ", strip=True)) == [*expected, "blind"]
+        and canonical is not None
+        and canonical["href"].rstrip("/").casefold()
+        in {company_posts_url.casefold(), topic_url.casefold()}
+        and heading.parent is not None
+        and any(
+            link["href"].casefold().startswith(topic_path_prefix)
+            for link in heading.parent.find_all("a", href=True)
+        )
+    ):
+        return
+    raise BlindUnavailable("Blind topic page contained neither posts nor a recognized empty state.")
 
 
 TOPIC_SLUGS = {

@@ -1,4 +1,4 @@
-.PHONY: all help venv venv-bootstrap resolve-requirements update-requirements setup resolve requirements update install installation unit integration tests test run e2e instructions
+.PHONY: all help venv venv-bootstrap resolve-requirements update-requirements setup resolve requirements update release install installation unit integration tests test run e2e instructions
 
 all: tests ## Run the offline test suites by default
 
@@ -32,6 +32,9 @@ update: venv ## Upgrade allowed dependencies, refresh requirements.txt, and sync
 	$(UV) lock --upgrade --python "$(VENV_PYTHON)"
 	$(UV) export --format requirements.txt --output-file requirements.txt
 	$(UV) pip sync --python "$(VENV_PYTHON)" requirements.txt
+
+release: venv ## Choose a version bump and commit the release files locally
+	@"$(VENV_PYTHON)" scripts/prepare_release.py $(UV)
 
 install: resolve-requirements ## Install runtime and development dependencies
 

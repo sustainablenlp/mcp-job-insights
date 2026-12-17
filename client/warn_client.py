@@ -21,8 +21,11 @@ _LAYOFF_OR_CLOSURE = re.compile(r"(?:LO|L/O|CL|LO/CL|LO AND CL)(?: \([^)]+\))?$"
 _COUNT = re.compile(r"[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+")
 
 
-def _employer_identity(value: str) -> tuple[str, str]:
-    words = " ".join(re.findall(r"\w+", value.casefold()))
+def _employer_words(value: str) -> str:
+    return " ".join(re.findall(r"\w+", value.casefold()))
+
+
+def _employer_identity(words: str) -> tuple[str, str]:
     suffix = _CORPORATE_SUFFIX.search(words)
     if suffix is None:
         return words, ""
@@ -37,14 +40,18 @@ def _report_date(value: str) -> str | None:
         return None
 
 
-def warn_notices(company: str, fetch: Callable[[str], str]) -> list[dict]:
+def warn_notices(
+    company: str, fetch: Callable[[str], str], *, exact_employer: bool = False
+) -> list[dict]:
     """Return matching Indiana layoff and closure notices with published counts.
 
     Match the named employer after normalizing punctuation and legal suffixes.
+    Exact employer mode compares the full published name, including any suffix.
     The source includes scheduled dates and does not establish completion.
     """
     soup = BeautifulSoup(fetch(WARN_URL), "html.parser")
-    company_key, company_suffix = _employer_identity(company)
+    company_words = _employer_words(company)
+    company_key, company_suffix = _employer_identity(company_words)
     for table in soup.find_all("table"):
         first_row = table.find("tr")
         if first_row is None:
@@ -62,10 +69,16 @@ def warn_notices(company: str, fetch: Callable[[str], str]) -> list[dict]:
             if len(cells) < len(headers):
                 continue
             record = dict(zip(headers, (cell.get_text(" ", strip=True) for cell in cells)))
-            employer_key, employer_suffix = _employer_identity(record["company"])
-            if not company_key or employer_key != company_key:
+            employer_words = _employer_words(record["company"])
+            employer_key, employer_suffix = _employer_identity(employer_words)
+            if not company_words:
                 continue
-            if company_suffix and employer_suffix != company_suffix:
+            if exact_employer:
+                if employer_words != company_words:
+                    continue
+            elif employer_key != company_key or (
+                company_suffix and employer_suffix != company_suffix
+            ):
                 continue
             if not _LAYOFF_OR_CLOSURE.fullmatch(record["notice type"]):
                 continue
@@ -110,7 +123,7 @@ def warn_notices(company: str, fetch: Callable[[str], str]) -> list[dict]:
             names = ", ".join(sorted(matching_entities.values()))
             raise SourceAccessError(
                 f"Indiana WARN matched multiple legal employers: {names}. "
-                "Retry with the employer's full legal name."
+                "Retry with the published employer name and set warn_exact_employer=true."
             )
         return notices
     raise SourceAccessError("Indiana DWD did not return its recognized WARN report table.")
