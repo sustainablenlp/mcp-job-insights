@@ -7,6 +7,7 @@ from typing import Any
 from mcp.server.fastmcp import FastMCP
 
 from job_insights import JobInsightsAPI
+from job_insights.api import DEFAULT_POSTS_PER_AREA
 
 SERVER_NAME = "job-insights"
 DEFAULT_POST_LIMIT = 10
@@ -49,10 +50,18 @@ def research_company(
 def deep_dive_company(
     company: str,
     areas: list[str] | None = None,
-    max_posts_per_area: int = 5,
+    max_posts_per_area: int = DEFAULT_POSTS_PER_AREA,
 ) -> dict[str, Any]:
     """Return public Blind evidence grouped by requested checklist areas (all 10 by default)."""
     return api.deep_dive_company(company, areas, max_posts_per_area)
+
+
+@mcp.tool()
+def culture_reviews(
+    company: str, max_posts_per_area: int = DEFAULT_POSTS_PER_AREA
+) -> dict[str, Any]:
+    """Find culture, work-life balance, benefits and red flags with source access status."""
+    return api.culture_reviews(company, max_posts_per_area)
 
 
 @mcp.tool()

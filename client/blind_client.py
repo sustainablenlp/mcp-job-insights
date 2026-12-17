@@ -17,6 +17,7 @@ import httpx
 from bs4 import BeautifulSoup
 
 BASE_URL = "https://www.teamblind.com"
+BLIND_PERMISSION_ENV = "JOB_INSIGHTS_BLIND_PERMISSION"
 USER_AGENT = "job-insights-mcp/0.1 (public company research)"
 CACHE_TTL_SECONDS = 6 * 60 * 60
 REQUEST_INTERVAL_SECONDS = 1.5
@@ -38,6 +39,21 @@ BLOCKED_MESSAGE = (
     "Blind blocked this public request. No workaround was attempted; "
     "retry manually in a browser if appropriate."
 )
+PERMISSION_MESSAGE = (
+    f"Blind access requires Teamblind permission. Operators with permission can set "
+    f"{BLIND_PERMISSION_ENV}=1. Use get_company_topics for offline browser links."
+)
+TOPIC_POST_LINKS = "article a[href^='/post/']"
+TOPIC_EMPTY_LABELS = {"no posts", "no posts yet", "no posts found", "no discussions yet"}
+ACCESS_PAGE_LABEL = re.compile(
+    r"(?:(?:sign in|log in|login)(?: to continue|required)?|access denied|"
+    r"verify you are human|just a moment)(?: blind| teamblind)?"
+)
+
+
+def blind_requests_enabled() -> bool:
+    """Return whether the operator has confirmed permission for Blind requests."""
+    return os.getenv(BLIND_PERMISSION_ENV) == "1"
 
 
 def _significant_tokens(text: str) -> list[str]:
@@ -63,6 +79,10 @@ def _contains_token_sequence(text: str, phrase: str) -> bool:
 
 class BlindError(RuntimeError):
     """Base error for public Blind access failures."""
+
+
+class BlindPermissionRequired(BlindError):
+    """The operator has not confirmed Teamblind permission."""
 
 
 class BlindBlocked(BlindError):
@@ -195,6 +215,8 @@ class BlindClient:
         return parser
 
     def _get_allowed(self, url: str) -> str:
+        if not blind_requests_enabled():
+            raise BlindPermissionRequired(PERMISSION_MESSAGE)
         parsed = urlparse(url)
         if parsed.scheme != "https" or parsed.hostname != "www.teamblind.com":
             raise BlindError("Only https://www.teamblind.com URLs are accepted.")
@@ -233,12 +255,12 @@ class BlindClient:
             raise ValueError("limit must be between 1 and 50")
         html = self._get_allowed(self.topic_url(company, topic))
         soup = BeautifulSoup(html, "html.parser")
+        links = soup.select(TOPIC_POST_LINKS)
+        _validate_topic_page(soup, company, topic, has_posts=bool(links))
         posts: list[BlindPost] = []
         terms = _terms(query) or list(QUESTION_TOPICS.get(topic, ()))
         seen_urls: set[str] = set()
-        for link in soup.find_all("a", href=True):
-            if not re.match(r"^/post/", link["href"]):
-                continue
+        for link in links:
             article = link.find_parent("article")
             if article is None:
                 continue
@@ -290,6 +312,27 @@ class BlindClient:
                     break
         text = "\n\n".join(parts)
         return {"title": title, "url": url, "text": text[:MAX_POST_CHARS]}
+
+
+def _validate_topic_page(
+    soup: BeautifulSoup, company: str, topic: str, *, has_posts: bool
+) -> None:
+    """Verify topic identity and require post cards or an explicit empty state."""
+    heading = soup.find("h1")
+    for label in (soup.title, heading):
+        if label is not None and ACCESS_PAGE_LABEL.fullmatch(
+            " ".join(re.findall(r"[a-z0-9]+", label.get_text(" ", strip=True).casefold()))
+        ):
+            raise BlindBlocked("Blind returned a sign-in or access check for this topic.")
+
+    expected = _significant_tokens(f"{company} {topic} Discussions")
+    if heading is None or _significant_tokens(heading.get_text(" ", strip=True)) != expected:
+        raise BlindUnavailable("Blind returned an unrecognized company topic page.")
+    if not has_posts and not any(
+        " ".join(re.findall(r"[a-z0-9]+", label.get_text(" ", strip=True).casefold()))
+        in TOPIC_EMPTY_LABELS for label in soup.select("h2, p, [role=status]")
+    ):
+        raise BlindUnavailable("Blind topic page contained neither posts nor a recognized empty state.")
 
 
 TOPIC_SLUGS = {

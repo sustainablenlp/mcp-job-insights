@@ -15,6 +15,7 @@ from mcp.client.stdio import stdio_client
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 SERVER_PATH = REPOSITORY_ROOT / "server" / "server.py"
 EXPECTED_TOOLS = {
+    "culture_reviews",
     "deep_dive_company",
     "get_company_topics",
     "green_card_sponsorship",
@@ -39,6 +40,7 @@ def test_stdio_lists_tools_and_calls_local_topic_api() -> None:
     with tempfile.TemporaryDirectory(prefix="job-insights-cache-") as cache_dir:
         environment = os.environ.copy()
         environment["JOB_INSIGHTS_CACHE_DIR"] = cache_dir
+        environment["JOB_INSIGHTS_BLIND_PERMISSION"] = "0"
         parameters = StdioServerParameters(
             command=sys.executable,
             args=[str(SERVER_PATH)],
@@ -63,9 +65,28 @@ async def _check_stdio(parameters: StdioServerParameters) -> None:
             assert not result.isError
             topics = result.structuredContent["result"]
             assert len(topics) == 10
+            for tool, arguments in (
+                ("search_blind", {"company": "Tekion", "topic": "culture"}),
+                ("read_blind_post", {"url": "https://www.teamblind.com/post/example"}),
+                ("research_company", {"company": "Tekion", "question": "What is the culture like?"}),
+                ("deep_dive_company", {"company": "Tekion", "areas": ["culture"]}),
+            ):
+                denied = await session.call_tool(tool, arguments)
+                assert denied.isError, tool
+                assert "Teamblind permission" in denied.content[0].text, tool
             invalid = await session.call_tool("layoff_history", {"company": " "})
             assert invalid.isError
             assert "company must not be empty" in invalid.content[0].text
             invalid = await session.call_tool("green_card_sponsorship", {"company": " "})
             assert invalid.isError
             assert "company must not be empty" in invalid.content[0].text
+            invalid = await session.call_tool("culture_reviews", {"company": " "})
+            assert invalid.isError
+            assert "company must not be empty" in invalid.content[0].text
+            reviews = await session.call_tool("culture_reviews", {"company": "Tekion"})
+            assert not reviews.isError
+            assert reviews.structuredContent["areas"]["culture"]["status"] == "browser_only"
+            assert any(
+                source["source"] == "Glassdoor" and source["status"] == "browser_only"
+                for source in reviews.structuredContent["sources"]
+            )

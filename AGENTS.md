@@ -3,7 +3,9 @@
 - Keep the MCP server focused on public, permitted company pages and official APIs.
 - Do not fetch Blind `/search/` routes, use login cookies, impersonate a browser, or bypass access controls.
 - Fetch and honor `robots.txt`; fail closed if permission cannot be determined.
+- When matching robots rules, normalize percent escapes for unreserved characters on both sides. Keep reserved escapes encoded so they cannot become path separators or rule syntax.
 - Identify requests honestly, space uncached requests, cache responses for six hours, and report access blocks clearly.
+- Report a successful empty search only when the response contains a recognized results layout or empty state. Classify sign-in interstitials as blocked and unrecognized layouts as unavailable.
 - Keep evidence and source URLs in results. Anonymous posts are self-selected and should not be presented as representative facts.
 - Keep research logic in the importable `job_insights` library, source clients under `client/`, and the thin MCP adapter and Registry manifest under `server/`.
 - The repository is owned by the `sustainablenlp` GitHub organization. Keep the MCP Registry name and OCI ownership label aligned with `io.github.sustainablenlp/mcp-job-insights`. Publish the versioned image to GHCR and its install metadata to the official MCP Registry.

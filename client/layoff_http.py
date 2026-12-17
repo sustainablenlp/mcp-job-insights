@@ -7,6 +7,7 @@ import re
 import threading
 import time
 from collections import OrderedDict
+from string import ascii_letters, digits
 from urllib.parse import urlsplit
 
 import httpx
@@ -16,6 +17,8 @@ from client.myvisajobs_client import CACHE_TTL_SECONDS, REQUEST_INTERVAL_SECONDS
 MAX_RESPONSE_BYTES = 10_000_000
 MAX_CACHE_ENTRIES = 32
 REQUEST_TIMEOUT_SECONDS = 10.0
+_UNRESERVED = frozenset(ascii_letters + digits + "-._~")
+_PERCENT_ESCAPE = re.compile(r"%([0-9A-Fa-f]{2})")
 logger = logging.getLogger(__name__)
 
 
@@ -83,6 +86,16 @@ class LayoffHTTP:
         return content
 
 
+def _normalize_robots_escapes(value: str) -> str:
+    """Decode unreserved octets and keep escapes for reserved characters."""
+    def replace(match: re.Match[str]) -> str:
+        octet = match[1]
+        char = chr(int(octet, 16))
+        return char if char in _UNRESERVED else f"%{octet.upper()}"
+
+    return _PERCENT_ESCAPE.sub(replace, value)
+
+
 def _robots_allows(policy: str, path: str, query: str, user_agent: str) -> bool:
     """Apply robots group selection and longest matching path, including wildcards."""
     if policy.lstrip("\ufeff \n\r\t").startswith("<"):
@@ -110,7 +123,7 @@ def _robots_allows(policy: str, path: str, query: str, user_agent: str) -> bool:
         raise SourceAccessError("No recognizable robots.txt policy was returned.")
 
     agent = user_agent.split("/", 1)[0].lower()
-    target = (path or "/") + (f"?{query}" if query else "")
+    target = _normalize_robots_escapes((path or "/") + (f"?{query}" if query else ""))
     matches = [
         (0 if name == "*" else len(name), group_rules)
         for names, group_rules in groups
@@ -126,7 +139,7 @@ def _robots_allows(policy: str, path: str, query: str, user_agent: str) -> bool:
             continue
         for pattern, allow in group_rules:
             anchored = pattern.endswith("$")
-            pattern = pattern.removesuffix("$")
+            pattern = _normalize_robots_escapes(pattern.removesuffix("$"))
             regex = ".*".join(re.escape(piece) for piece in pattern.split("*"))
             if re.match(regex + (r"\Z" if anchored else ""), target):
                 decisions.append((len(pattern.replace("*", "")), allow))

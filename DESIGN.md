@@ -54,6 +54,15 @@ references. The MCP tool delegates to the same library API.
 The HTTP client matches robots groups against its exact product token before
 using the wildcard group. WARN matching keeps different legal suffixes distinct.
 
+M4 adds `JobInsightsAPI.culture_reviews`. `CultureResearch` groups evidence
+by area, keeps topic errors separate, and reuses the injected Blind client.
+The shared Blind client guards access with `JOB_INSIGHTS_BLIND_PERMISSION=1`
+for all Blind fetches. Topic URL generation stays offline and is available
+without this setting. The browser sources live in `client/culture_sources.py`
+and require no network access. Call `culture_reviews` separately when a
+`deep_dive_company` caller needs review-site links or topic access statuses.
+The MCP adapter delegates to the same library method.
+
 Add future sources as separate clients and library services. Keep source
 selection and research orchestration in the library layer; MCP wrappers
 should stay thin and should not contain source-specific business logic.

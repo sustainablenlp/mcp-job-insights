@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from client.blind_client import BlindPost, TOPIC_SLUGS
+from client.blind_client import BlindBlocked, BlindPost, BlindUnavailable, TOPIC_SLUGS
 from job_insights import JobInsightsAPI
 from client.myvisajobs_client import LIMITATION_NOTE, SPONSORSHIP_NOTE
 
@@ -49,6 +49,75 @@ class FakeVisaClient:
             "evidence_note": SPONSORSHIP_NOTE,
             "l1_o1": {"available": False, "note": LIMITATION_NOTE},
         }
+
+
+@pytest.mark.unit
+def test_culture_reviews_keeps_partial_evidence_and_reports_manual_sources(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("JOB_INSIGHTS_BLIND_PERMISSION", "1")
+    class PartlyBlockedBlind(FakeBlindClient):
+        def search_blind(self, company, topic, limit=10, query=""):
+            if topic == "benefits":
+                raise BlindBlocked("robots disallows benefits")
+            return super().search_blind(company, topic, limit, query)
+
+    api = JobInsightsAPI(PartlyBlockedBlind())
+    result = api.culture_reviews("  Tekion  ", max_posts_per_area=2)
+
+    assert result["company"] == "Tekion"
+    areas = result["areas"]
+    assert set(areas) == {"culture", "work-life-balance", "benefits", "red-flags"}
+    assert areas["culture"]["posts"][0]["url"] == "https://blind.invalid/post/1"
+    assert areas["benefits"]["status"] == "blocked"
+    assert "robots disallows" in areas["benefits"]["note"]
+    assert areas["red-flags"]["status"] == "searched"
+    assert areas["red-flags"]["posts"] == []
+    assert {row["source"]: row["status"] for row in result["sources"]} == {
+        "Blind": "partial",
+        "Glassdoor": "browser_only",
+        "Fishbowl": "browser_only",
+        "Comparably": "browser_only",
+        "Indeed": "browser_only",
+        "Reddit": "browser_only",
+    }
+    with pytest.raises(ValueError, match="company must not be empty"):
+        api.culture_reviews(" ")
+    with pytest.raises(ValueError, match="max_posts_per_area"):
+        api.culture_reviews("Tekion", max_posts_per_area=0)
+
+
+@pytest.mark.unit
+def test_culture_reviews_uses_browser_sources_without_blind_permission(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("JOB_INSIGHTS_BLIND_PERMISSION", raising=False)
+    blind = FakeBlindClient()
+    result = JobInsightsAPI(blind).culture_reviews("Tekion")
+
+    assert blind.calls == []
+    assert all(area["status"] == "browser_only" for area in result["areas"].values())
+    assert all(not area["posts"] for area in result["areas"].values())
+    assert result["areas"]["culture"]["source_url"] == "https://blind.invalid/Tekion/culture"
+    assert all(source["browser_fallback_url"].startswith("https://") for source in result["sources"])
+
+
+@pytest.mark.unit
+def test_culture_reviews_reports_unavailable_if_every_automated_lookup_fails(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("JOB_INSIGHTS_BLIND_PERMISSION", "1")
+
+    class FailingBlind(FakeBlindClient):
+        def search_blind(self, company, topic, limit=10, query=""):
+            if topic == "benefits":
+                raise BlindBlocked("robots disallows benefits")
+            raise BlindUnavailable("request unavailable")
+
+    result = JobInsightsAPI(FailingBlind()).culture_reviews("Tekion")
+
+    assert result["sources"][0]["status"] == "unavailable"
+    assert {area["status"] for area in result["areas"].values()} == {"blocked", "unavailable"}
 
 
 @pytest.mark.unit
