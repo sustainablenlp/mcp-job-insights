@@ -306,7 +306,7 @@ its six-hour response cache under `~/.cache/job-insights` by default. Set
 | `make unit` / `make integration` | Run `tests/unit/` or `tests/integration/` separately. |
 | `make e2e` | Run the smoke test against public Blind pages with Teamblind permission and `JOB_INSIGHTS_BLIND_PERMISSION=1`. |
 | `make resolve` / `make update` | Resolve from `pyproject.toml` and refresh the lock and export. `update` upgrades within the declared constraints and syncs the environment. |
-| `make release` | Choose a patch, minor, or major bump and prepare the release files locally. |
+| `make release` | Choose a patch, minor, or major bump, then enter a commit message for the local release commit. |
 | `make help` / `make instructions` | List commands or print the README without installing dependencies. |
 
 Override `PYTHON`, `VENV`, or `VENV_PYTHON` if your Python 3.12 setup is in a
@@ -321,8 +321,13 @@ starts when a version tag is pushed.
 1. Run `make release` and enter `patch`, `minor`, or `major` at the prompt.
    The command updates `pyproject.toml` and the version and GHCR image tag
    in `server/server.json`, then runs `make resolve` to refresh `uv.lock` and
-   `requirements.txt`. This step prepares local changes only.
-2. Review, commit, and merge the release preparation changes.
+   `requirements.txt`. At the commit message prompt, enter your own message or
+   press Enter to accept the suggested Conventional Commit message. The command
+   commits only those four files and stops if any already have uncommitted edits.
+   Unrelated staged and unstaged changes stay as they are.
+   If Git rejects the commit, fix the reported issue and commit the prepared
+   release files directly.
+2. Review and merge the generated release commit.
 3. After CI passes on the merged commit, tag that commit with the matching
    `vX.Y.Z` version and push the tag to publish.
 

@@ -2,7 +2,7 @@
 
 ## Current state
 
-- Added interactive `make release` for local version bumps and dependency lock and export updates. Publishing starts with a matching tag on the merged commit.
+- Added interactive `make release` for local version bumps and dependency lock and export updates. It prompts for a commit message and commits only the release files. Publishing starts with a matching tag on the merged commit.
 
 - Addressed the M5 review findings. Blind recognizes the actual rendered empty topic layout. The WARN lookup supports exact published-name selection via `warn_exact_employer`.
 
@@ -49,7 +49,7 @@
 
 ## Next steps
 
-1. For the next release, run `make release`, commit and merge the changes, then push a matching `vX.Y.Z` tag after CI passes.
+1. For the next release, run `make release`, review and merge the generated commit, then push a matching `vX.Y.Z` tag after CI passes.
 2. Confirm the resulting listing points to the new image tag.
 
 ## Key decisions

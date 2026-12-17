@@ -1,4 +1,4 @@
-"""Prepare the next release version and its locked dependencies locally."""
+"""Prepare and commit the next release version locally."""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ import json
 import subprocess
 import sys
 import tomllib
+from pathlib import Path
 
 from check_release import ROOT
 
@@ -24,8 +25,25 @@ def _validate(*args: str) -> None:
     )
 
 
+def _git(*args: str, capture_output: bool = False) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        ["git", *args], cwd=ROOT, check=True, text=True, capture_output=capture_output
+    )
+
+
+def _require_clean_release_files() -> None:
+    try:
+        _git("ls-files", "--error-unmatch", "--", *RELEASE_FILES, capture_output=True)
+        status = _git("status", "--porcelain", "--", *RELEASE_FILES, capture_output=True)
+    except subprocess.CalledProcessError:
+        raise SystemExit("Release preparation requires all release files to be tracked by Git.") from None
+    if status.stdout:
+        raise SystemExit(f"Commit or restore existing release-file edits first:\n{status.stdout}")
+
+
 def main() -> None:
     uv = sys.argv[1:] or ["uv"]
+    _require_clean_release_files()
     old_version = _project_version()
     try:
         bump = input(f"Current version: {old_version}. Choose patch, minor, or major: ").strip().lower()
@@ -52,13 +70,29 @@ def main() -> None:
 
         subprocess.run(["make", "resolve"], cwd=ROOT, check=True)
         _validate(f"v{version}")
-    except (OSError, ValueError, subprocess.CalledProcessError, KeyboardInterrupt) as exc:
-        for path, data in backups.items():
-            if not path.exists() or path.read_bytes() != data:
-                path.write_bytes(data)
+        _git("diff", "--stat", "--", *RELEASE_FILES)
+        default_message = f"chore(release): prepare v{version}"
+        message = input(f"Commit message [{default_message}]: ").strip() or default_message
+    except (EOFError, KeyboardInterrupt):
+        _restore(backups)
+        raise SystemExit("Release preparation cancelled. Restored the release files.") from None
+    except (OSError, ValueError, subprocess.CalledProcessError) as exc:
+        _restore(backups)
         raise SystemExit(f"Release preparation failed. Restored the release files. {exc}") from None
 
-    print(f"Prepared v{version}. Review and merge the version changes, then push the tag after CI passes.")
+    try:
+        _git("commit", "--only", "-m", message, "--", *RELEASE_FILES)
+    except (OSError, subprocess.CalledProcessError):
+        raise SystemExit(
+            "Git could not commit the release. The validated version changes remain for review."
+        ) from None
+    print(f"Committed v{version} locally. Review and merge the commit, then push the tag after CI passes.")
+
+
+def _restore(backups: dict[Path, bytes]) -> None:
+    for path, data in backups.items():
+        if not path.exists() or path.read_bytes() != data:
+            path.write_bytes(data)
 
 
 if __name__ == "__main__":

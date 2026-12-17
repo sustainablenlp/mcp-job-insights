@@ -2,7 +2,7 @@
 
 ## Progress
 
-- Added local release preparation through `make release`. It prompts for a patch, minor, or major bump, updates the matching versions, and refreshes resolved requirements. Publication remains a separate tag push after CI passes.
+- Added local release preparation through `make release`. It prompts for a patch, minor, or major bump, updates the matching versions, refreshes resolved requirements, and asks for a message before committing only the release files. Publication remains a separate tag push after CI passes.
 
 - Fixed genuine empty Blind topics and added exact published-name WARN selection, including suffixless employers.
 
