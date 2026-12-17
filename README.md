@@ -8,7 +8,7 @@ compensation research.
 
 ## Install from the MCP Registry
 
-Open the [official MCP Registry listing](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.sustainablenlp%2Fmcp-job-insights/versions/latest)
+Open the [official MCP Registry listing](https://registry.modelcontextprotocol.io/?q=mcp-job-insights)
 for `io.github.sustainablenlp/mcp-job-insights`. Install it using an MCP client
 that supports OCI-backed Registry listings. You’ll need a container runtime
 that can run the image over stdio.
