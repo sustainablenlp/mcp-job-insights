@@ -8,11 +8,11 @@
     "source": "github"
   },
   "websiteUrl": "https://github.com/sustainablenlp/mcp-job-insights",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "packages": [
     {
       "registryType": "oci",
-      "identifier": "ghcr.io/sustainablenlp/mcp-job-insights:0.1.1",
+      "identifier": "ghcr.io/sustainablenlp/mcp-job-insights:0.1.2",
       "transport": {
         "type": "stdio"
       }
