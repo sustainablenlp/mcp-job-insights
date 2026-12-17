@@ -315,10 +315,17 @@ different location. The generated `.venv/` stays out of Git.
 ## CI and releases
 
 GitHub Actions runs `make tests` and validates `server/server.json` on pushes and
-pull requests. Maintainers choose when to release. The publishing workflow
-starts when a version tag is pushed.
+pull requests. After successful push CI on the current `main` commit, the
+release bot prepares a patch bump if the current version already has a tag.
+It commits the version files to `main`, pushes the matching tag, and calls
+the workflow that publishes to GHCR and the MCP Registry. If a newer commit
+has reached `main`, the bot skips the stale CI result and waits for that
+commit's CI. The repository must allow the workflow to push to `main` and
+create release tags.
 
-1. Run `make release` and enter `patch`, `minor`, or `major` at the prompt.
+To choose a version explicitly:
+
+1. Run `make release` on your branch and enter `patch`, `minor`, or `major`.
    The command updates `pyproject.toml` and the version and GHCR image tag
    in `server/server.json`, then runs `make resolve` to refresh `uv.lock` and
    `requirements.txt`. At the commit message prompt, enter your own message or
@@ -328,8 +335,9 @@ starts when a version tag is pushed.
    If Git rejects the commit, fix the reported issue and commit the prepared
    release files directly.
 2. Review and merge the generated release commit.
-3. After CI passes on the merged commit, tag that commit with the matching
-   `vX.Y.Z` version and push the tag to publish.
+3. After CI passes on `main`, the bot tags and publishes the prepared version.
+   It does not apply another bump. A manually pushed matching tag also
+   triggers the publishing workflow directly.
 
 GHCR packages default to private on first publication. After the first image
 push, [make the GHCR package public](https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility)

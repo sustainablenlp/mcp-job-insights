@@ -42,11 +42,14 @@ def _require_clean_release_files() -> None:
 
 
 def main() -> None:
-    uv = sys.argv[1:] or ["uv"]
+    auto_patch = sys.argv[1:2] == ["--auto-patch"]
+    uv = sys.argv[2 if auto_patch else 1:] or ["uv"]
     _require_clean_release_files()
     old_version = _project_version()
     try:
-        bump = input(f"Current version: {old_version}. Choose patch, minor, or major: ").strip().lower()
+        bump = "patch" if auto_patch else input(
+            f"Current version: {old_version}. Choose patch, minor, or major: "
+        ).strip().lower()
     except (EOFError, KeyboardInterrupt):
         raise SystemExit("Release preparation cancelled. Choose patch, minor, or major.") from None
     if bump not in BUMPS:
@@ -72,7 +75,9 @@ def main() -> None:
         _validate(f"v{version}")
         _git("diff", "--stat", "--", *RELEASE_FILES)
         default_message = f"chore(release): prepare v{version}"
-        message = input(f"Commit message [{default_message}]: ").strip() or default_message
+        message = default_message if auto_patch else (
+            input(f"Commit message [{default_message}]: ").strip() or default_message
+        )
     except (EOFError, KeyboardInterrupt):
         _restore(backups)
         raise SystemExit("Release preparation cancelled. Restored the release files.") from None

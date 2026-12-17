@@ -2,6 +2,8 @@
 
 ## Current state
 
+- Added patch release automation after successful CI on the current `main` tip. Manually prepared versions publish as selected. The bot pushes a commit and tag together and calls the shared publisher.
+
 - Added interactive `make release` for local version bumps and dependency lock and export updates. It prompts for a commit message and commits only the release files. Publishing starts with a matching tag on the merged commit.
 
 - Addressed the M5 review findings. Blind recognizes the actual rendered empty topic layout. The WARN lookup supports exact published-name selection via `warn_exact_employer`.
