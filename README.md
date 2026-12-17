@@ -45,7 +45,7 @@ Levels.fyi is a separate MCP server that can be registered alongside this one.
 **Install metadata:** Version `0.1.0` uses the GHCR image
 `ghcr.io/sustainablenlp/mcp-job-insights:0.1.0` and stdio transport. The
 image includes Python 3.12 and runs on Linux amd64 or arm64. No API key is
-needed for local startup. Registry publishing is planned under M5.
+needed for local startup.
 
 | Tool | Source | What it does |
 |---|---|---|
@@ -217,12 +217,14 @@ want review-site links or culture-specific access statuses. `deep_dive_company`
 returns Blind evidence in its existing checklist format. Anonymous reviews
 are self-selected. Confirm current benefit plan terms with the employer.
 
-### M5 — Publish to the official MCP Registry 🧭 PLANNED
+### M5 — Published to the official MCP Registry ✅ DONE
 
 The [official MCP Registry](https://registry.modelcontextprotocol.io/) lists
 `io.github.sustainablenlp/mcp-job-insights`. Its install metadata points to a
 versioned OCI image in GitHub Container Registry (GHCR). The server runs locally
 over stdio using the client's container runtime.
+Version `0.1.0` is publicly available and the Registry points to the matching
+GHCR image. [Verified Registry entry](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.sustainablenlp%2Fmcp-job-insights/versions/0.1.0)
 
 1. The release workflow checks the tag and manifest, runs the offline suites,
    and builds an OCI image for Linux amd64 and arm64.
@@ -338,12 +340,11 @@ the v1 FastMCP API. Resolve and install dependencies through `uv`; use
 
 ## Install from the MCP Registry
 
-Once M5 is complete, find `mcp-job-insights` in the
+Find `io.github.sustainablenlp/mcp-job-insights` in the
 [official MCP Registry](https://registry.modelcontextprotocol.io/) and install
-it through an MCP client that supports registry listings. The registry listing
-will provide the package and transport details the client needs. Registry
-publication and direct installation are planned; until then, use the local
-Claude Code setup below.
+it through an MCP client that supports OCI-backed registry listings. The
+listing supplies the image reference and stdio transport. For clients that
+accept an explicit stdio command, use the Docker invocation above.
 
 ## Use in Claude Code (local checkout)
 

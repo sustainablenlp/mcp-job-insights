@@ -2,6 +2,8 @@
 
 ## Current state
 
+- Completed M5. Tag `v0.1.0` points to `1454806`. GitHub Actions built both image architectures, passed the amd64 MCP stdio smoke test, and published the image to GHCR. The package is public and the official Registry entry was verified independently.
+
 - Addressed the M4 review findings. Blind distinguishes sign-in and unknown pages from recognized empty topics. Layoff requests honor equivalent robots rules when unreserved characters are percent-encoded.
 
 - Implemented M4 `culture_reviews` in the library and MCP adapter on `m4`. It provides manual review sources by default and public Blind evidence only when the operator confirms permission. Each area reports access separately.
@@ -38,17 +40,17 @@
 
 ## Active work
 
-- CI workflows and the Registry manifest draft are implemented; the first GHCR image and Registry listing are pending a version tag and public image visibility.
+- The first GHCR image and official MCP Registry listing are live.
 
 ## Next steps
 
-1. Push a matching `vX.Y.Z` tag after CI passes.
-2. Confirm the GHCR image is public and rerun the MCP Registry job if this is the first publication.
+1. For the next release, bump the version and push a matching `vX.Y.Z` tag after CI passes.
+2. Confirm the resulting listing points to the new image tag.
 
 ## Key decisions
 
 - Blind access is limited to public topic and post pages; `/search/`, authentication, and access-control workarounds are excluded.
 - Empty search results are reported as lack of matching public evidence, never as proof that a policy does not exist.
-- Automated WARN coverage covers Indiana. SEC requests require an operator contact email and a verifiable robots policy. TrueUp and Layoffs.fyi are supplementary browser sources. M4 remains planned.
+- Automated WARN coverage covers Indiana. SEC requests require an operator contact email and a verifiable robots policy. TrueUp and Layoffs.fyi are supplementary browser sources.
 - The current library API is `job_insights.JobInsightsAPI`; the MCP transport delegates to it. Source clients are in `client/`; adapter and Registry manifest are in `server/`.
 - The canonical repository and MCP Registry namespace use the `sustainablenlp` organization.
