@@ -1,7 +1,34 @@
 # mcp-job-insights — company research from an agent harness
 
-Research a company the way you'd actually evaluate an offer — in natural
-language, from an agent harness (Claude Code, Codex, Cursor):
+Research an employer before you apply or accept an offer. **MCP Job Insights**
+gives Claude Code, Codex, Cursor, and other MCP clients tools to find visa
+sponsorship filings, layoff records, company profiles, and workplace evidence
+with links back to the sources. Add the separate Levels.fyi MCP server for
+compensation research.
+
+## Install from the MCP Registry
+
+Open the [official MCP Registry listing](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.sustainablenlp%2Fmcp-job-insights/versions/latest)
+for `io.github.sustainablenlp/mcp-job-insights`. Install it using an MCP client
+that supports OCI-backed Registry listings. You’ll need a container runtime
+that can run the image over stdio.
+
+If your client accepts a custom stdio command, use `docker` as the command
+and the remaining arguments below. Replace `0.1.0` with the version you want
+from the listing:
+
+```bash
+docker run --rm -i ghcr.io/sustainablenlp/mcp-job-insights:0.1.0
+```
+
+For SEC filings, set `JOB_INSIGHTS_SEC_CONTACT_EMAIL` in the client's
+environment and pass `-e JOB_INSIGHTS_SEC_CONTACT_EMAIL` before the image name.
+Operators with Teamblind permission can set `JOB_INSIGHTS_BLIND_PERMISSION=1`
+and pass `-e JOB_INSIGHTS_BLIND_PERMISSION` the same way. For a source checkout,
+see [development setup](#development-setup) and the local instructions for
+[Claude Code](#use-in-claude-code-local-checkout) and [Codex](#use-in-codex).
+
+## Try it
 
 > "Do a full deep dive on Stripe: immigration sponsorship, H-1B, layoffs,
 > culture, comp, benefits, remote policy, WLB, and any red flags."
@@ -9,16 +36,7 @@ language, from an agent harness (Claude Code, Codex, Cursor):
 > "What does a senior engineer make at Google, base vs stock vs bonus?"
 > "Any layoffs at Meta in the last year? Rumors for next quarter?"
 
-## What it is
-
-A reusable Python research library with a public MCP server adapter
-(`job-insights`, FastMCP, stdio) that pulls from **several sources, each
-chosen for what it's actually good at** — because no single source answers
-all 10 areas. Blind is the gossip layer; official filings answer the fact
-questions better than Blind ever could; Levels.fyi answers comp better than
-any thread.
-
-## MCP Registry listing draft (M5)
+## Server details
 
 **Title:** MCP Job Insights
 
@@ -354,30 +372,9 @@ application files, which anyone who pulls the image can inspect. Before
 tagging a release, review the files included by the Dockerfile and
 `.dockerignore` for public distribution.
 
-After the image is public, configure an MCP client with this stdio command,
-substituting the version you want to run:
-
-```bash
-docker run --rm -i ghcr.io/sustainablenlp/mcp-job-insights:0.1.0
-```
-
-For SEC filings, add `-e JOB_INSIGHTS_SEC_CONTACT_EMAIL` before the image name
-and set that variable in the MCP client's environment. Operators with
-Teamblind permission can set `JOB_INSIGHTS_BLIND_PERMISSION=1` and pass
-`-e JOB_INSIGHTS_BLIND_PERMISSION` before the image name. Contributors can
-start the local checkout with `make run`.
-
 `pyproject.toml` constrains `mcp[cli]` to version 1 because this server uses
 the v1 FastMCP API. Resolve and install dependencies through `uv`; use
 `requirements.txt` only when a pip-compatible export is needed.
-
-## Install from the MCP Registry
-
-Find `io.github.sustainablenlp/mcp-job-insights` in the
-[official MCP Registry](https://registry.modelcontextprotocol.io/) and install
-it through an MCP client that supports OCI-backed registry listings. The
-listing supplies the image reference and stdio transport. For clients that
-accept an explicit stdio command, use the Docker invocation above.
 
 ## Use in Claude Code (local checkout)
 
