@@ -2,7 +2,12 @@
 
 ## Current state
 
+- Added interactive `make release` for local version bumps and dependency lock and export updates. Publishing starts with a matching tag on the merged commit.
+
+- Addressed the M5 review findings. Blind recognizes the actual rendered empty topic layout. The WARN lookup supports exact published-name selection via `warn_exact_employer`.
+
 - Completed M5. Tag `v0.1.0` points to `1454806`. GitHub Actions built both image architectures, passed the amd64 MCP stdio smoke test, and published the image to GHCR. The package is public and the official Registry entry was verified independently.
+- Hardened future releases on `m5`. Both image architectures now have a stdio gate, release tags are checked against the tested digest, and Registry-only retries verify the existing public image. The checklist explains which files are public through the image.
 
 - Addressed the M4 review findings. Blind distinguishes sign-in and unknown pages from recognized empty topics. Layoff requests honor equivalent robots rules when unreserved characters are percent-encoded.
 
@@ -44,7 +49,7 @@
 
 ## Next steps
 
-1. For the next release, bump the version and push a matching `vX.Y.Z` tag after CI passes.
+1. For the next release, run `make release`, commit and merge the changes, then push a matching `vX.Y.Z` tag after CI passes.
 2. Confirm the resulting listing points to the new image tag.
 
 ## Key decisions

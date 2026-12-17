@@ -2,7 +2,12 @@
 
 ## Progress
 
+- Added local release preparation through `make release`. It prompts for a patch, minor, or major bump, updates the matching versions, and refreshes resolved requirements. Publication remains a separate tag push after CI passes.
+
+- Fixed genuine empty Blind topics and added exact published-name WARN selection, including suffixless employers.
+
 - Completed M5 on `m5`. Tagged `v0.1.0`, made the GHCR package public after the tested image was pushed, and verified the official MCP Registry entry resolves to the expected stdio image.
+- Added release digest checks for existing GHCR tags and Registry-only retries, plus a stdio smoke test for each published architecture.
 
 - Reproduced and fixed the M4 review findings with offline fixtures for Blind interstitials and robots percent-escape matching.
 

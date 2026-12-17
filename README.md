@@ -306,6 +306,7 @@ its six-hour response cache under `~/.cache/job-insights` by default. Set
 | `make unit` / `make integration` | Run `tests/unit/` or `tests/integration/` separately. |
 | `make e2e` | Run the smoke test against public Blind pages with Teamblind permission and `JOB_INSIGHTS_BLIND_PERMISSION=1`. |
 | `make resolve` / `make update` | Resolve from `pyproject.toml` and refresh the lock and export. `update` upgrades within the declared constraints and syncs the environment. |
+| `make release` | Choose a patch, minor, or major bump and prepare the release files locally. |
 | `make help` / `make instructions` | List commands or print the README without installing dependencies. |
 
 Override `PYTHON`, `VENV`, or `VENV_PYTHON` if your Python 3.12 setup is in a
@@ -314,15 +315,30 @@ different location. The generated `.venv/` stays out of Git.
 ## CI and releases
 
 GitHub Actions runs `make tests` and validates `server/server.json` on pushes and
-pull requests. For a release, update the version in `pyproject.toml` and both
-the version and image tag in `server/server.json`. Refresh the uv lockfile with
-`make resolve`, then push a matching `vX.Y.Z` tag after CI passes.
+pull requests. Maintainers choose when to release. The publishing workflow
+starts when a version tag is pushed.
+
+1. Run `make release` and enter `patch`, `minor`, or `major` at the prompt.
+   The command updates `pyproject.toml` and the version and GHCR image tag
+   in `server/server.json`, then runs `make resolve` to refresh `uv.lock` and
+   `requirements.txt`. This step prepares local changes only.
+2. Review, commit, and merge the release preparation changes.
+3. After CI passes on the merged commit, tag that commit with the matching
+   `vX.Y.Z` version and push the tag to publish.
 
 GHCR packages default to private on first publication. After the first image
 push, [make the GHCR package public](https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility)
 if needed, then rerun the failed **Publish MCP Registry listing** job. The
-job checks anonymous image access before publishing. The workflow uses
+Registry job can be retried on its own after an image push. It verifies the
+public tag against the digest of the tested image before submitting the listing.
+If a version already points to different image content, use a new version.
+The workflow uses
 `packages: write` for the GHCR job and `id-token: write` for the MCP Registry job.
+
+The source repository is private. The public image contains the Python
+application files, which anyone who pulls the image can inspect. Before
+tagging a release, review the files included by the Dockerfile and
+`.dockerignore` for public distribution.
 
 After the image is public, configure an MCP client with this stdio command,
 substituting the version you want to run:
