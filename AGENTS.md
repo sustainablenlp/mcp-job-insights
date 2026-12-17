@@ -7,6 +7,7 @@
 - Identify requests honestly, space uncached requests, cache responses for six hours, and report access blocks clearly.
 - Report a successful empty search only when the response contains a recognized results layout or empty state. Classify sign-in interstitials as blocked and unrecognized layouts as unavailable.
 - Keep evidence and source URLs in results. Anonymous posts are self-selected and should not be presented as representative facts.
+- When a lookup returns ambiguous matches, provide a selector that can resolve every listed candidate, including published employer names without a legal suffix.
 - Keep research logic in the importable `job_insights` library, source clients under `client/`, and the thin MCP adapter and Registry manifest under `server/`.
 - The repository is owned by the `sustainablenlp` GitHub organization. Keep the MCP Registry name and OCI ownership label aligned with `io.github.sustainablenlp/mcp-job-insights`. Publish the versioned image to GHCR and its install metadata to the official MCP Registry.
 - Use Python 3.12 for the virtual environment; define dependencies in `pyproject.toml` and resolve them with `uv`.

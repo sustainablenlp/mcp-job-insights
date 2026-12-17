@@ -56,6 +56,8 @@ async def _check_stdio(parameters: StdioServerParameters) -> None:
             tools = await session.list_tools()
             assert {tool.name for tool in tools.tools} == EXPECTED_TOOLS
             for tool in tools.tools:
+                if tool.name == "layoff_history":
+                    assert tool.inputSchema["properties"]["warn_exact_employer"]["default"] is False
                 if tool.name in {"visa_sponsorship", "green_card_sponsorship"}:
                     assert "employer_profile_url" in tool.inputSchema["properties"]
                     assert "employer_profile_url" not in tool.inputSchema["required"]

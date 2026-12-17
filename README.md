@@ -169,7 +169,8 @@ coverage and access status of each source.
 - [Indiana WARN notices](https://www.in.gov/dwd/warn-notices/current-warn-notices/)
   provide affected worker counts where reported. Search with the full legal
   employer name used on the notice, including its suffix. When a shorter name
-  matches multiple legal entities, the tool lists the names for clarification.
+  matches multiple legal entities, retry with the employer name as published
+  and `warn_exact_employer=true`. This also selects names without a legal suffix.
   Automated WARN coverage is limited to Indiana.
 - [SEC EDGAR](https://www.sec.gov/search-filings/edgar-application-programming-interfaces)
   provides recent 8-K and 8-K/A Item 2.05 filing leads for an exact issuer name,

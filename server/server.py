@@ -81,9 +81,9 @@ def green_card_sponsorship(
 
 
 @mcp.tool()
-def layoff_history(company: str) -> dict[str, Any]:
-    """Find dated layoff evidence with per-source coverage and browser links."""
-    return api.layoff_history(company)
+def layoff_history(company: str, warn_exact_employer: bool = False) -> dict[str, Any]:
+    """Find dated layoff evidence. Use exact WARN matching to select a published employer."""
+    return api.layoff_history(company, warn_exact_employer=warn_exact_employer)
 
 
 def main() -> None:
