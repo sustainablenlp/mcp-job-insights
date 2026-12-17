@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import logging
 import re
 import threading
 import time
 from collections import OrderedDict
+from collections.abc import Mapping
 from string import ascii_letters, digits
 from urllib.parse import urlsplit
 
@@ -31,11 +34,14 @@ class LayoffHTTP:
 
     def __init__(self, transport: httpx.BaseTransport | None = None) -> None:
         self._transport = transport
-        self._cache: OrderedDict[str, tuple[float, str]] = OrderedDict()
+        self._cache: OrderedDict[tuple[str, str], tuple[float, str]] = OrderedDict()
         self._last_request: dict[str, float] = {}
         self._lock = threading.Lock()
 
-    def fetch(self, url: str, user_agent: str = USER_AGENT) -> str:
+    def fetch(
+        self, url: str, user_agent: str = USER_AGENT, *, headers: Mapping[str, str] | None = None
+    ) -> str:
+        """Fetch an allowed URL without sending endpoint credentials to robots.txt."""
         target = urlsplit(url)
         if target.scheme != "https" or not target.hostname or target.netloc != target.hostname:
             raise SourceAccessError("Only public HTTPS source URLs are accepted.")
@@ -43,27 +49,40 @@ class LayoffHTTP:
         with self._lock:
             try:
                 policy = self._read(robots_url, user_agent)
+                if target.path == "/robots.txt":
+                    return policy
                 allowed = _robots_allows(policy, target.path, target.query, user_agent)
             except SourceAccessError as exc:
                 raise SourceAccessError(f"Could not verify robots.txt: {exc}") from exc
             if not allowed:
                 raise SourceAccessError("robots.txt disallows automated access to this page.")
-            return self._read(url, user_agent)
+            return self._read(url, user_agent, headers)
 
-    def _read(self, url: str, user_agent: str) -> str:
+    def _read(
+        self, url: str, user_agent: str, headers: Mapping[str, str] | None = None
+    ) -> str:
+        request_headers = {
+            name: value for name, value in (headers or {}).items()
+            if name.lower() != "user-agent"
+        }
+        request_headers["User-Agent"] = user_agent
+        header_digest = hashlib.sha256(
+            json.dumps(request_headers, sort_keys=True).encode("utf-8")
+        ).hexdigest()
+        cache_key = (url, header_digest)
         now = time.monotonic()
-        cached = self._cache.get(url)
+        cached = self._cache.get(cache_key)
         if cached and now - cached[0] < CACHE_TTL_SECONDS:
-            self._cache.move_to_end(url)
+            self._cache.move_to_end(cache_key)
             return cached[1]
         host = urlsplit(url).hostname or ""
         delay = self._last_request.get(host, 0) + REQUEST_INTERVAL_SECONDS - now
         if delay > 0:
             time.sleep(delay)
-        logger.debug("Fetching public layoff source on %s", host)
+        logger.debug("Fetching research source on %s", host)
         try:
             with httpx.Client(
-                headers={"User-Agent": user_agent}, timeout=REQUEST_TIMEOUT_SECONDS,
+                headers=request_headers, timeout=REQUEST_TIMEOUT_SECONDS,
                 follow_redirects=False, transport=self._transport,
             ) as client:
                 with client.stream("GET", url) as response:
@@ -75,12 +94,12 @@ class LayoffHTTP:
                         if len(body) > MAX_RESPONSE_BYTES:
                             raise SourceAccessError("Source exceeded the response size limit.")
                     content = body.decode(response.encoding or "utf-8", errors="replace")
-        except (httpx.HTTPError, LookupError) as exc:
-            raise SourceAccessError(f"Could not read source on {host}.") from exc
+        except (httpx.HTTPError, LookupError, UnicodeError):
+            raise SourceAccessError(f"Could not read source on {host}.") from None
         finally:
             self._last_request[host] = time.monotonic()
-        self._cache[url] = (time.monotonic(), content)
-        self._cache.move_to_end(url)
+        self._cache[cache_key] = (time.monotonic(), content)
+        self._cache.move_to_end(cache_key)
         if len(self._cache) > MAX_CACHE_ENTRIES:
             self._cache.popitem(last=False)
         return content

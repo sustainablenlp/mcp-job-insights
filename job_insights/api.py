@@ -6,6 +6,7 @@ from typing import Any, Protocol
 
 from client.blind_client import BlindClient, BlindPost, post_to_dict, topics_for_question
 from client.myvisajobs_client import MyVisaJobsClient, MyVisaJobsSource
+from job_insights.company import CompanyResearch
 from job_insights.culture import CultureResearch
 from job_insights.layoffs import LayoffResearch
 from job_insights.sponsorship import SponsorshipResearch
@@ -46,11 +47,13 @@ class JobInsightsAPI:
         blind_client: BlindSource | None = None,
         visa_client: MyVisaJobsSource | None = None,
         layoff_source: LayoffSource | None = None,
+        company_source: CompanyResearch | None = None,
     ) -> None:
         self._blind = blind_client or BlindClient()
         self._culture = CultureResearch(self._blind)
         self._sponsorship = SponsorshipResearch(visa_client or MyVisaJobsClient())
         self._layoffs = layoff_source or LayoffResearch()
+        self._companies = company_source or CompanyResearch()
 
     def get_company_topics(self, company: str) -> list[dict[str, str]]:
         """List known topic URLs without making a network request."""
@@ -86,6 +89,13 @@ class JobInsightsAPI:
         if warn_exact_employer:
             return self._layoffs.layoff_history(company.strip(), warn_exact_employer=True)
         return self._layoffs.layoff_history(company.strip())
+
+    def company_profile(self, company: str, include_crunchbase: bool = False) -> dict[str, Any]:
+        """Return company type evidence from EDGAR and optionally Crunchbase."""
+        company = company.strip()
+        if not company:
+            raise ValueError("company must not be empty")
+        return self._companies.company_profile(company, include_crunchbase=include_crunchbase)
 
     def culture_reviews(
         self, company: str, max_posts_per_area: int = DEFAULT_POSTS_PER_AREA

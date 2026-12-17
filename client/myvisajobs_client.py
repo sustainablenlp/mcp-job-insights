@@ -42,6 +42,10 @@ NO_RESULTS_MESSAGES = {
     "no matching employers were found",
     "no records found",
 }
+SIGN_IN_HEADING = re.compile(
+    r"(?:myvisajobs )?(?:sign in|log in|login)"
+    r"(?: required| to continue| to myvisajobs)?(?: myvisajobs)?"
+)
 
 
 class MyVisaJobsError(RuntimeError):
@@ -241,18 +245,26 @@ class MyVisaJobsClient:
                 "employers": employers,
                 "access_note": "Automated public-page access was permitted by robots.txt.",
             }
-        if _explicit_no_results(html):
+        soup = BeautifulSoup(html, "html.parser")
+        for node in soup.select("title, h1"):
+            heading = " ".join(re.findall(r"[a-z0-9]+", node.get_text(" ", strip=True).casefold()))
+            if SIGN_IN_HEADING.fullmatch(heading):
+                return {
+                    **evidence,
+                    "status": "blocked",
+                    "access_note": "MyVisaJobs requires sign-in for this search.",
+                }
+        if _explicit_no_results(soup):
             return {**evidence, "status": "no_match", "access_note": "Search reported no results."}
         return {
             **evidence,
-            "status": "unrecognized",
+            "status": "unavailable",
             "access_note": "MyVisaJobs page layout did not contain recognizable employer filing rows.",
         }
 
 
-def _explicit_no_results(html: str) -> bool:
+def _explicit_no_results(soup: BeautifulSoup) -> bool:
     """Recognize an explicit empty message inside an employer results table."""
-    soup = BeautifulSoup(html, "html.parser")
     for table in soup.find_all("table"):
         heading = re.sub(r"[^a-z0-9]+", " ", " ".join(
             cell.get_text(" ", strip=True).lower() for cell in table.find_all("th")

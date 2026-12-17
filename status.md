@@ -2,6 +2,10 @@
 
 ## Current state
 
+- Fixed the company profile and MyVisaJobs review findings. Cross-provider name conflicts suppress the overall type, and sign-in pages report blocked rather than unavailable.
+
+- Added `company_profile` with SEC listing evidence and explicitly opted-in Crunchbase API access. Private Blind browsing remains manual under the repository's access rules.
+
 - Added patch release automation after successful CI on the current `main` tip. Manually prepared versions publish as selected. The bot pushes a commit and tag together and calls the shared publisher.
 
 - Added interactive `make release` for local version bumps and dependency lock and export updates. It prompts for a commit message and commits only the release files. Publishing starts with a matching tag on the merged commit.

@@ -19,6 +19,7 @@ SERVER_PARAMETERS = StdioServerParameters(
     env=os.environ.copy(),
 )
 EXPECTED_TOOLS = {
+    "company_profile",
     "culture_reviews",
     "search_blind",
     "get_company_topics",

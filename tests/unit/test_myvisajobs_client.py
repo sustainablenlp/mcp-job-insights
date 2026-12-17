@@ -80,7 +80,10 @@ def test_disallowed_search_returns_browser_fallback_without_fetching(
 @pytest.mark.parametrize(("html", "status"), [
     ("<table><tr><th>Employer</th><th>H-1B</th><th>Green Card</th></tr>"
      "<tr><td colspan='3'>No employers found.</td></tr></table>", "no_match"),
-    ("<main>No employers found.</main>", "unrecognized"),
+    ("<main>No employers found.</main>", "unavailable"),
+    ("<title>Sign in to continue | MyVisaJobs</title>", "blocked"),
+    ("<h1>Sign in to MyVisaJobs</h1>", "blocked"),
+    ("<nav><a href='/login'>Sign in</a></nav><main>Maintenance</main>", "unavailable"),
 ])
 def test_search_reports_empty_only_when_employer_table_confirms_it(
     tmp_path, monkeypatch: pytest.MonkeyPatch, html: str, status: str

@@ -63,6 +63,13 @@ and require no network access. Call `culture_reviews` separately when a
 `deep_dive_company` caller needs review-site links or topic access statuses.
 The MCP adapter delegates to the same library method.
 
+The `company_profile` tool delegates company type research to the library.
+The EDGAR client resolves an issuer and interprets its ticker and exchange
+metadata. The SEC contact email identifies automated requests. Crunchbase
+requests require an API key and explicit per-call opt-in through
+`include_crunchbase=True`. Provider clients own request and parsing details.
+Private Blind feed and channel access remains a manual browser operation.
+
 Add future sources as separate clients and library services. Keep source
 selection and research orchestration in the library layer; MCP wrappers
 should stay thin and should not contain source-specific business logic.
