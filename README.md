@@ -93,6 +93,54 @@ and pass `-e JOB_INSIGHTS_BLIND_PERMISSION` the same way. For a source checkout,
 see [development setup](#development-setup) and the local instructions for
 [Claude Code](#use-in-claude-code-local-checkout) and [Codex](#use-in-codex).
 
+## Install from a local checkout without Docker
+
+From the repository root, install the `job-insights` command with Python 3.12:
+
+```bash
+uv tool install --python 3.12 --editable .
+```
+
+The installed command uses this checkout, so keep it at the same path. If your
+agent can’t find `job-insights`, use the full executable path in the directory
+printed by `uv tool dir --bin`.
+
+**Codex, Claude Code, and Gemini CLI** — run the command for your agent:
+
+```bash
+codex mcp add job-insights -- job-insights
+claude mcp add --scope user --transport stdio job-insights -- job-insights
+gemini mcp add --scope user --transport stdio job-insights job-insights
+```
+
+**Cursor** — merge this entry into `mcpServers` in `~/.cursor/mcp.json`
+or your project's `.cursor/mcp.json`. The same entry works in Gemini CLI's
+`settings.json` if you prefer editing the config file.
+
+```json
+{
+  "mcpServers": {
+    "job-insights": { "command": "job-insights", "args": [] }
+  }
+}
+```
+
+**VS Code** — merge this entry into `servers` in `.vscode/mcp.json` or your
+editor-managed user MCP configuration:
+
+```json
+{
+  "servers": {
+    "job-insights": { "type": "stdio", "command": "job-insights", "args": [] }
+  }
+}
+```
+
+**Other coding agents** — add a stdio server with command `job-insights`
+and no arguments. Set any optional provider variables in your agent's server
+environment. If you already configured the Docker install under the same name,
+replace that entry with the local command.
+
 ## Try it
 
 > "Do a full deep dive on Stripe: immigration sponsorship, H-1B, layoffs,
