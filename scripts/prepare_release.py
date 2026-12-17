@@ -8,10 +8,10 @@ import sys
 import tomllib
 from pathlib import Path
 
-from check_release import ROOT
+from check_release import README_IMAGE, ROOT
 
 BUMPS = ("patch", "minor", "major")
-RELEASE_FILES = ("pyproject.toml", "server/server.json", "uv.lock", "requirements.txt")
+RELEASE_FILES = ("pyproject.toml", "server/server.json", "README.md", "uv.lock", "requirements.txt")
 
 
 def _project_version() -> str:
@@ -70,6 +70,9 @@ def main() -> None:
         repository = package["identifier"].rsplit(":", 1)[0]
         package["identifier"] = f"{repository}:{version}"
         manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+        readme_path = ROOT / "README.md"
+        readme = readme_path.read_text(encoding="utf-8")
+        readme_path.write_text(README_IMAGE.sub(package["identifier"], readme), encoding="utf-8")
 
         subprocess.run(["make", "resolve"], cwd=ROOT, check=True)
         _validate(f"v{version}")
