@@ -38,8 +38,9 @@ evidence for the agent to synthesize.
 The implemented sources are Blind's public company topic and post pages and
 MyVisaJobs public employer filing search, Indiana WARN notices, and recent SEC
 EDGAR restructuring filings. The server does not log in or use Blind's
-`/search/` endpoint. Company review sites remain planned for M4. Levels.fyi is a separate MCP server that can be
-registered alongside this one; its tools are not bundled here.
+`/search/` endpoint. Fetching Blind evidence requires operator permission
+from Teamblind. `culture_reviews` provides manual review sources by default.
+Levels.fyi is a separate MCP server that can be registered alongside this one.
 
 **Install metadata:** Version `0.1.0` uses the GHCR image
 `ghcr.io/sustainablenlp/mcp-job-insights:0.1.0` and stdio transport. The
@@ -49,14 +50,14 @@ needed for local startup. Registry publishing is planned under M5.
 | Tool | Source | What it does |
 |---|---|---|
 | `search_blind(company, topic, limit)` | Blind (public pages) | **M0 implemented.** One topic for one company. Topics cover all 10 areas below. |
-| `get_company_topics(company)` | Blind | **M0 implemented.** Which topic pages exist for a company, with their URLs. No network. |
+| `get_company_topics(company)` | Blind | **M0 implemented.** Builds candidate topic URLs offline, without verifying that the pages exist. |
 | `read_blind_post(url)` | Blind | **M0 implemented.** Full text (capped ~6,000 chars) of one public Blind post, comments included. |
 | `research_company(company, question, max_posts)` | Blind | **M0 implemented.** Expands a question into the right Blind topics, fetches those topic pages, ranks threads against the question, returns the top threads with sources. The *agent* synthesizes the answer — the tool returns evidence, not a verdict. |
 | `deep_dive_company(company, areas, max_posts_per_area)` | Blind | **M0 implemented.** The full 10-area checklist in one call. Pass `areas` to run a subset. |
 | `visa_sponsorship(company)` | MyVisaJobs public employer search | **M2 implemented.** H-1B LCA and green-card LC filing counts with source links, limitations, and a browser fallback. |
 | `green_card_sponsorship(company)` | MyVisaJobs public employer search | **M2 implemented.** Employer labor certification filing evidence, with source links and a browser fallback. |
 | `layoff_history(company)` | Indiana WARN / SEC EDGAR, with tracker links | **M3 implemented with limited coverage.** Dated notice records and restructuring filing leads, with headcounts where reported. |
-| `culture_reviews(company)` | Glassdoor / Fishbowl / Comparably / Reddit | **M4 planned; not implemented here.** Culture, WLB, red flags, benefits from review sites. |
+| `culture_reviews(company, max_posts_per_area)` | Blind with permission, plus browser links | **M4 implemented.** Culture, work-life balance, benefits, and red flags with per-source access status. |
 
 Compensation also comes from a **separate, first-party MCP server**:
 **Levels.fyi** (`https://mcp.levels.fyi/`). Its free individual server provides
@@ -105,7 +106,7 @@ evidence = insights.research_company("Tekion Corp", "culture and WLB")
 | 1. Immigration sponsorship | `green_card_sponsorship` (MyVisaJobs) | Employer labor certification filing counts. Blind threads can add anecdotes about timelines. |
 | 2. Work authorization | `visa_sponsorship` for H-1B; Blind `work-authorization` topic for L-1/O-1 | No public database exists for L-1/O-1 — anecdotes are the only source, and the tool says so. |
 | 3. Layoffs | `layoff_history` (M3) | Dated, sourced events beat rumors. Rumors stay on Blind, labelled as rumors. |
-| 4. Culture | Blind `culture` + `culture_reviews` (M4) | Blind is strong here; Glassdoor adds rated reviews. Both are self-selected. |
+| 4. Culture | `culture_reviews` (M4) | Public Blind discussions with permission and links to rated reviews for manual lookup. |
 | 5. Company type | Public fact, not gossip | Crunchbase (startups) / SEC EDGAR (public). Blind threads help only on "what it feels like". |
 | 6. Compensation | **Levels.fyi MCP** (M1) | Verified offer data, base/stock/bonus split by level. Blind offer threads are the backup. Published pay bands: payband-mcp. |
 | 7. Benefits | Thin everywhere | No aggregator exists for premium/copay/OOP-max detail — it lives in offer letters and HR docs. Glassdoor benefits text is the best available; expect little and say so. |
@@ -187,13 +188,34 @@ records across sources because a notice and a filing can describe the same actio
 For broader U.S. coverage use the [state WARN contacts](https://www.dol.gov/agencies/eta/layoffs/warn).
 Blind rumors remain separate from this tool.
 
-### M4 — Culture / WLB / red flags / benefits via Glassdoor & co. 🧭 PLANNED
-`culture_reviews(company)`: Glassdoor (category ratings, pros/cons,
-benefits section), Fishbowl (anonymous community, closest format to Blind),
-Comparably, Indeed, Reddit (official API where possible). Expectation:
-Glassdoor/Fishbowl are likely bot-protected like Blind — if a source
-blocks automation, the tool reports the block and the browser fallback
-rather than evading it. Benefits detail has no good aggregator anywhere.
+### M4 — Culture, work-life balance, red flags, and benefits ✅ IMPLEMENTED
+
+`culture_reviews(company, max_posts_per_area=5)` is available through MCP
+and `JobInsightsAPI`. It returns the four areas with evidence links and access
+status. The post limit applies per area and accepts values from 1 to 20.
+
+- Glassdoor, Fishbowl, Comparably, Indeed, and Reddit are available as manual
+  browser sources. Check the employer, team, location, and review date before
+  quoting ratings or pros and cons. These sources require permission or
+  restrict automated collection. [Glassdoor and Fishbowl terms](https://www.glassdoor.com/about/terms) · [Comparably terms](https://www.comparably.com/info/terms-of-service) · [Indeed terms](https://www.indeed.com/legal?hl=en_US) · [Reddit API access](https://support.reddithelp.com/hc/en-us/articles/14945211791892-Developer-Platform-Accessing-Reddit-Data)
+- Operators with Teamblind's permission can enable Blind evidence with the
+  server's shared permission setting described below. The default lookup
+  makes no network requests.
+
+Interpret the access status before drawing conclusions:
+
+| Status | Meaning |
+|---|---|
+| `browser_only` | The server did not fetch this source or topic. Use the supplied link for manual review. |
+| `searched` | The topic lookup completed. An empty posts list means the search returned no matching posts. |
+| `blocked` | The source denied access, required sign-in, or disallowed the request. |
+| `unavailable` | The source could not be reached, its access policy could not be verified, or its response did not contain a recognizable topic page or empty state. |
+| `partial` | The overall Blind lookup completed for some topics and could not search others. Inspect each topic's status. |
+
+Call `culture_reviews` separately alongside `deep_dive_company` when you
+want review-site links or culture-specific access statuses. `deep_dive_company`
+returns Blind evidence in its existing checklist format. Anonymous reviews
+are self-selected. Confirm current benefit plan terms with the employer.
 
 ### M5 — Publish to the official MCP Registry 🧭 PLANNED
 
@@ -213,10 +235,16 @@ over stdio using the client's container runtime.
 
 ## How it works (the honest version)
 
-There is **no public Blind API**. The Blind tools read Blind's *public*
-company pages, and do so in the most defensible way I could find:
+There is **no public Blind API**. Automated access to Blind's public company
+and post pages requires permission from Teamblind. If you have that permission,
+set `JOB_INSIGHTS_BLIND_PERMISSION=1` in the server process environment.
+This applies to `search_blind`, `read_blind_post`, `research_company`,
+`deep_dive_company`, and the Blind component of `culture_reviews`. The old
+`JOB_INSIGHTS_CULTURE_BLIND_PERMISSION` setting does not enable access.
+`get_company_topics` always generates candidate URLs offline.
+[Teamblind terms](https://us.teamblind.com/setting/term_and_privacy)
 
-- **robots.txt first, fail closed.** Blind's robots.txt disallows `/search/`
+- **robots.txt before fetching pages, fail closed.** Blind's robots.txt disallows `/search/`
   for every user-agent, so this server **never fetches `/search/`**. "Search"
   means: fetch the company's public topic page
   (`/company/<Slug>/posts/<slug>-culture`) and filter/rank by keyword
@@ -271,7 +299,7 @@ its six-hour response cache under `~/.cache/job-insights` by default. Set
 | `make` or `make tests` | Sync dependencies and run the offline unit and MCP stdio integration suites. `make test` is an alias. |
 | `make run` | Sync dependencies and start the local MCP server over stdio. |
 | `make unit` / `make integration` | Run `tests/unit/` or `tests/integration/` separately. |
-| `make e2e` | Run the smoke test against public Blind pages. |
+| `make e2e` | Run the smoke test against public Blind pages with Teamblind permission and `JOB_INSIGHTS_BLIND_PERMISSION=1`. |
 | `make resolve` / `make update` | Resolve from `pyproject.toml` and refresh the lock and export. `update` upgrades within the declared constraints and syncs the environment. |
 | `make help` / `make instructions` | List commands or print the README without installing dependencies. |
 
@@ -299,8 +327,10 @@ docker run --rm -i ghcr.io/sustainablenlp/mcp-job-insights:0.1.0
 ```
 
 For SEC filings, add `-e JOB_INSIGHTS_SEC_CONTACT_EMAIL` before the image name
-and set that variable in the MCP client's environment. Contributors can
-continue starting the local checkout with `make run`.
+and set that variable in the MCP client's environment. Operators with
+Teamblind permission can set `JOB_INSIGHTS_BLIND_PERMISSION=1` and pass
+`-e JOB_INSIGHTS_BLIND_PERMISSION` before the image name. Contributors can
+start the local checkout with `make run`.
 
 `pyproject.toml` constrains `mcp[cli]` to version 1 because this server uses
 the v1 FastMCP API. Resolve and install dependencies through `uv`; use
@@ -350,9 +380,11 @@ Or in `~/.claude.json` / `.mcp.json`, together with Levels.fyi (M1):
 }
 ```
 
-Then ask, in plain language:
+If Teamblind has authorized automated access, add
+`"env": {"JOB_INSIGHTS_BLIND_PERMISSION": "1"}` to the `job-insights` server
+entry in the MCP client configuration. You can ask, in plain language:
 
-> "Use job-insights to research Tekion's culture and work-life balance, and cite the threads."
+> "Use job-insights to find review sites for Tekion. Cite any culture and work-life balance threads you were able to retrieve."
 > "Does Google sponsor H-1B? Use job-insights."
 > "What does a senior engineer make at Databricks? Use levels-fyi."
 
@@ -369,12 +401,16 @@ args = ["/path/to/mcp-job-insights/server/server.py"]
 url = "https://mcp.levels.fyi/"
 ```
 
-Then in Codex: `research Tekion culture on Blind` — Codex will call
-`research_company`, then `read_blind_post` on the threads it wants in full.
+If Teamblind has authorized automated access, add
+`env = { JOB_INSIGHTS_BLIND_PERMISSION = "1" }` under
+`[mcp_servers.job-insights]`. For a browser-based lookup, ask Codex to use
+`culture_reviews` for Tekion's review-site links.
 
 ## Verify the MCP server
 
 ```bash
+# Run only if Teamblind has granted permission for automated access.
+export JOB_INSIGHTS_BLIND_PERMISSION=1
 make e2e
 ```
 

@@ -2,6 +2,12 @@
 
 ## Current state
 
+- Addressed the M4 review findings. Blind distinguishes sign-in and unknown pages from recognized empty topics. Layoff requests honor equivalent robots rules when unreserved characters are percent-encoded.
+
+- Implemented M4 `culture_reviews` in the library and MCP adapter on `m4`. It provides manual review sources by default and public Blind evidence only when the operator confirms permission. Each area reports access separately.
+- Applied the Teamblind permission setting `JOB_INSIGHTS_BLIND_PERMISSION=1` to the shared Blind client. `get_company_topics` still builds URLs offline. The README explains status distinctions and when to call `culture_reviews` separately.
+- M4 verification passed with 31 unit tests and the MCP stdio test. Live provider requests require permission and were not part of this verification.
+
 - Adopted the cookiecutter Make interface with separate environment creation, dependency sync, offline tests, and stdio launch. CI and release share `make tests`. Tagged releases build a multi-platform OCI image, publish it to GHCR, and publish its install listing to the official MCP Registry.
 
 - Addressed the `m3` review findings: WARN preserves legal suffixes, robots groups match the exact product token, and both sponsorship tools accept a profile selector from the current candidates.

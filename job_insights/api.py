@@ -6,10 +6,12 @@ from typing import Any, Protocol
 
 from client.blind_client import BlindClient, BlindPost, post_to_dict, topics_for_question
 from client.myvisajobs_client import MyVisaJobsClient, MyVisaJobsSource
+from job_insights.culture import CultureResearch
 from job_insights.layoffs import LayoffResearch
 from job_insights.sponsorship import SponsorshipResearch
 
 DEFAULT_POST_LIMIT = 10
+DEFAULT_POSTS_PER_AREA = 5
 MAX_POSTS_PER_AREA = 20
 
 
@@ -46,6 +48,7 @@ class JobInsightsAPI:
         layoff_source: LayoffSource | None = None,
     ) -> None:
         self._blind = blind_client or BlindClient()
+        self._culture = CultureResearch(self._blind)
         self._sponsorship = SponsorshipResearch(visa_client or MyVisaJobsClient())
         self._layoffs = layoff_source or LayoffResearch()
 
@@ -81,6 +84,16 @@ class JobInsightsAPI:
         if not company.strip():
             raise ValueError("company must not be empty")
         return self._layoffs.layoff_history(company.strip())
+
+    def culture_reviews(
+        self, company: str, max_posts_per_area: int = DEFAULT_POSTS_PER_AREA
+    ) -> dict[str, Any]:
+        """Return culture evidence, access statuses, and manual review sources."""
+        company = company.strip()
+        if not company:
+            raise ValueError("company must not be empty")
+        _validate_posts_per_area(max_posts_per_area)
+        return self._culture.culture_reviews(company, max_posts_per_area)
 
     def research_company(
         self,
@@ -119,13 +132,10 @@ class JobInsightsAPI:
         self,
         company: str,
         areas: list[str] | None = None,
-        max_posts_per_area: int = 5,
+        max_posts_per_area: int = DEFAULT_POSTS_PER_AREA,
     ) -> dict[str, Any]:
         """Return public Blind evidence grouped by requested checklist areas."""
-        if not 1 <= max_posts_per_area <= MAX_POSTS_PER_AREA:
-            raise ValueError(
-                f"max_posts_per_area must be between 1 and {MAX_POSTS_PER_AREA}"
-            )
+        _validate_posts_per_area(max_posts_per_area)
         available = self._blind.get_company_topics(company)
         topic_names = [item["topic"] for item in available]
         selected = topic_names if areas is None else areas
@@ -163,3 +173,8 @@ class JobInsightsAPI:
             data["score"] = post.score + sum(text.count(word) for word in set(words))
             ranked.append(data)
         return sorted(ranked, key=lambda row: int(row["score"]), reverse=True)[:limit]
+
+
+def _validate_posts_per_area(limit: int) -> None:
+    if not 1 <= limit <= MAX_POSTS_PER_AREA:
+        raise ValueError(f"max_posts_per_area must be between 1 and {MAX_POSTS_PER_AREA}")

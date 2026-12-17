@@ -10,6 +10,8 @@ import sys
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
+from client.blind_client import PERMISSION_MESSAGE, blind_requests_enabled
+
 SERVER_PATH = os.path.join(os.path.dirname(__file__), "server", "server.py")
 SERVER_PARAMETERS = StdioServerParameters(
     command=sys.executable,
@@ -17,6 +19,7 @@ SERVER_PARAMETERS = StdioServerParameters(
     env=os.environ.copy(),
 )
 EXPECTED_TOOLS = {
+    "culture_reviews",
     "search_blind",
     "get_company_topics",
     "read_blind_post",
@@ -101,4 +104,6 @@ def _decode_result(result: object):
 
 
 if __name__ == "__main__":
+    if not blind_requests_enabled():
+        raise SystemExit(PERMISSION_MESSAGE)
     asyncio.run(main())

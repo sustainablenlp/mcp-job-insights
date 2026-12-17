@@ -2,6 +2,11 @@
 
 ## Progress
 
+- Reproduced and fixed the M4 review findings with offline fixtures for Blind interstitials and robots percent-escape matching.
+
+- Implemented M4 culture, work-life balance, benefits, and red-flag evidence. Glassdoor, Fishbowl, Comparably, Indeed, and Reddit are browser sources. All Blind fetches use the shared `JOB_INSIGHTS_BLIND_PERMISSION=1` gate, and topic links can be built offline without permission.
+- Verified M4 default browser results over stdio and tested successful, empty, and blocked Blind topics with offline fixtures.
+
 - Aligned Python setup and CI with the cookiecutter skill. Kept uv, switched release artifacts to OCI images on GHCR, added `make run` and `make tests`, and retained the earlier command aliases.
 
 - Fixed the three `m3` review findings with regressions for WARN legal entity collisions, robots wildcard precedence, and duplicate sponsorship employer names.
