@@ -8,18 +8,83 @@ compensation research.
 
 ## Install from the MCP Registry
 
-Open the [official MCP Registry listing](https://registry.modelcontextprotocol.io/?q=mcp-job-insights)
-for `io.github.sustainablenlp/mcp-job-insights`. Install it using an MCP client
-that supports OCI-backed Registry listings. You’ll need a container runtime
-that can run the image over stdio.
+Find `io.github.sustainablenlp/mcp-job-insights` in the
+[official MCP Registry](https://registry.modelcontextprotocol.io/?q=mcp-job-insights).
+The listing provides a versioned GHCR image that runs locally over stdio.
+Start Docker on the machine where your agent runs and replace `0.1.0` in
+the examples with the published version you want.
 
-If your client accepts a custom stdio command, use `docker` as the command
-and the remaining arguments below. Replace `0.1.0` with the version you want
-from the listing:
+### Codex
+
+Register the image's stdio command with the Codex CLI. Run `codex mcp list`
+to verify the configuration, or use `/mcp` in an interactive session to check
+that the server loaded. The Registry search URL is a discovery page, so copy
+the launch command from the listing instead of passing the page to `--url`.
 
 ```bash
-docker run --rm -i ghcr.io/sustainablenlp/mcp-job-insights:0.1.0
+codex mcp add job-insights -- docker run --rm -i ghcr.io/sustainablenlp/mcp-job-insights:0.1.0
+codex mcp list
 ```
+
+[Codex MCP documentation](https://developers.openai.com/codex/mcp)
+
+### Claude Code
+
+Add the server at user scope, then verify it with `claude mcp list` or
+`/mcp` in a Claude Code session:
+
+```bash
+claude mcp add --scope user --transport stdio job-insights -- docker run --rm -i ghcr.io/sustainablenlp/mcp-job-insights:0.1.0
+claude mcp list
+```
+
+[Claude Code MCP documentation](https://code.claude.com/docs/en/mcp)
+
+### Cursor and Gemini CLI
+
+Merge this entry into `mcpServers` in `~/.cursor/mcp.json` (or
+`.cursor/mcp.json` for one Cursor project). For Gemini CLI, use
+`~/.gemini/settings.json` (or a project's `.gemini/settings.json`).
+
+```json
+{
+  "mcpServers": {
+    "job-insights": {
+      "command": "docker",
+      "args": ["run", "--rm", "-i", "ghcr.io/sustainablenlp/mcp-job-insights:0.1.0"]
+    }
+  }
+}
+```
+
+Check the server in Cursor's MCP settings or run `gemini mcp list`.
+[Cursor MCP guide](https://cursor.com/docs/context/mcp) ·
+[Gemini CLI MCP documentation](https://geminicli.com/docs/tools/mcp-server/)
+
+### VS Code
+
+Add this entry under `servers` in `.vscode/mcp.json` or open
+**MCP: Open User Configuration** for a user-level setup. Start the server
+with **MCP: List Servers**.
+
+```json
+{
+  "servers": {
+    "job-insights": {
+      "type": "stdio",
+      "command": "docker",
+      "args": ["run", "--rm", "-i", "ghcr.io/sustainablenlp/mcp-job-insights:0.1.0"]
+    }
+  }
+}
+```
+
+[VS Code MCP configuration reference](https://code.visualstudio.com/docs/agents/reference/mcp-configuration)
+
+### Other stdio clients and optional settings
+
+Use `docker` as the command and `run --rm -i ghcr.io/sustainablenlp/mcp-job-insights:0.1.0`
+as its arguments. Keep `-i` so the agent can communicate with the server over stdin.
 
 For SEC filings, set `JOB_INSIGHTS_SEC_CONTACT_EMAIL` in the client's
 environment and pass `-e JOB_INSIGHTS_SEC_CONTACT_EMAIL` before the image name.
