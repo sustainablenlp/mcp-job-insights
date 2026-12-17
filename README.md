@@ -6,7 +6,8 @@ sponsorship filings, layoff records, company profiles, and workplace evidence
 with links back to the sources. Add the separate Levels.fyi MCP server for
 compensation research.
 
-## Install from the MCP Registry
+<details>
+<summary>Install from the MCP Registry</summary>
 
 Find `io.github.sustainablenlp/mcp-job-insights` in the
 [official MCP Registry](https://registry.modelcontextprotocol.io/?q=mcp-job-insights).
@@ -93,7 +94,10 @@ and pass `-e JOB_INSIGHTS_BLIND_PERMISSION` the same way. For a source checkout,
 see [development setup](#development-setup) and the local instructions for
 [Claude Code](#use-in-claude-code-local-checkout) and [Codex](#use-in-codex).
 
-## Install from a local checkout without Docker
+</details>
+
+<details>
+<summary>Install from a local checkout without Docker</summary>
 
 From the repository root, install the `job-insights` command with Python 3.12:
 
@@ -141,13 +145,18 @@ and no arguments. Set any optional provider variables in your agent's server
 environment. If you already configured the Docker install under the same name,
 replace that entry with the local command.
 
-## Try it
+</details>
 
-> "Do a full deep dive on Stripe: immigration sponsorship, H-1B, layoffs,
-> culture, comp, benefits, remote policy, WLB, and any red flags."
-> "Does Databricks sponsor H-1B? How much?"
-> "What does a senior engineer make at Google, base vs stock vs bonus?"
-> "Any layoffs at Meta in the last year? Rumors for next quarter?"
+## Try it in your coding agent
+
+Use job-insights tools to answer questions like:
+
+- What are Microsoft employees’ reactions to the Voluntary Exit Offer?
+- Do a full deep dive on Stripe: immigration sponsorship, H-1B, layoffs,
+  culture, comp, benefits, remote policy, WLB, and any red flags.
+- Does Databricks sponsor H-1B? How much?
+- What does a senior engineer make at Google, base vs stock vs bonus?
+- Any layoffs at Meta in the last year? Rumors for next quarter?
 
 ## Server details
 
