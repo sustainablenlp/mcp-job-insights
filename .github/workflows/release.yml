@@ -8,6 +8,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   build:
     name: Test and build OCI image
@@ -63,9 +67,13 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install --yes skopeo
-          skopeo --override-arch amd64 copy \
-            "oci-archive:$RUNNER_TEMP/mcp-image.tar" docker-daemon:mcp-job-insights:release-check
-          JOB_INSIGHTS_TEST_IMAGE=mcp-job-insights:release-check make integration
+          for arch in amd64 arm64; do
+            image="mcp-job-insights:release-check-$arch"
+            skopeo --override-os linux --override-arch "$arch" copy \
+              "oci-archive:$RUNNER_TEMP/mcp-image.tar" "docker-daemon:$image"
+            test "$(docker image inspect --format '{{.Architecture}}' "$image")" = "$arch"
+            JOB_INSIGHTS_TEST_IMAGE="$image" JOB_INSIGHTS_TEST_PLATFORM="linux/$arch" make integration
+          done
 
       - name: Upload image archive
         uses: actions/upload-artifact@v4
@@ -78,9 +86,15 @@ jobs:
     name: Publish image to GHCR
     needs: build
     runs-on: ubuntu-latest
+    outputs:
+      digest: ${{ steps.publish.outputs.digest }}
     permissions:
+      contents: read
       packages: write
     steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
       - name: Download image archive
         uses: actions/download-artifact@v4
         with:
@@ -93,12 +107,13 @@ jobs:
           sudo apt-get install --yes skopeo
 
       - name: Publish the built image
+        id: publish
         env:
           IMAGE: ${{ needs.build.outputs.image }}
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           printf '%s\n' "$GHCR_TOKEN" | skopeo login --username "$GITHUB_ACTOR" --password-stdin ghcr.io
-          skopeo copy --all --preserve-digests "oci-archive:$RUNNER_TEMP/mcp-image.tar" "docker://$IMAGE"
+          bash scripts/publish_image.sh "$RUNNER_TEMP/mcp-image.tar" "$IMAGE"
 
   publish-registry:
     name: Publish MCP Registry listing
@@ -116,14 +131,25 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Verify the image is publicly accessible
+      - name: Install Skopeo
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes skopeo
+
+      - name: Verify the public image matches the release digest
         env:
           IMAGE: ${{ needs.build.outputs.image }}
+          IMAGE_DIGEST: ${{ needs.publish-image.outputs.digest }}
         run: |
-          export DOCKER_CONFIG
-          DOCKER_CONFIG="$(mktemp -d)"
+          test -n "$IMAGE_DIGEST"
+          manifest="$RUNNER_TEMP/mcp-image-manifest.json"
           for attempt in $(seq 1 12); do
-            if docker buildx imagetools inspect "$IMAGE"; then
+            if skopeo inspect --no-creds --raw "docker://$IMAGE" > "$manifest"; then
+              if [ "$(skopeo manifest-digest "$manifest")" != "$IMAGE_DIGEST" ]; then
+                echo "The public $IMAGE tag does not match the tested release digest." >&2
+                exit 1
+              fi
+              echo "Verified public image $IMAGE at $IMAGE_DIGEST."
               exit 0
             fi
             sleep 5

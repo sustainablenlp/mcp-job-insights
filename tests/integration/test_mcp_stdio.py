@@ -30,9 +30,12 @@ EXPECTED_TOOLS = {
 @pytest.mark.integration
 def test_stdio_lists_tools_and_calls_local_topic_api() -> None:
     if image := os.getenv("JOB_INSIGHTS_TEST_IMAGE"):
+        args = ["run", "--rm", "-i", "--network", "none", "--pull", "never"]
+        if platform := os.getenv("JOB_INSIGHTS_TEST_PLATFORM"):
+            args.extend(["--platform", platform])
         parameters = StdioServerParameters(
             command="docker",
-            args=["run", "--rm", "-i", "--network", "none", image],
+            args=[*args, image],
         )
         asyncio.run(_check_stdio(parameters))
         return

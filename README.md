@@ -228,13 +228,15 @@ Version `0.1.0` is publicly available and the Registry points to the matching
 GHCR image. [Verified Registry entry](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.sustainablenlp%2Fmcp-job-insights/versions/0.1.0)
 
 1. The release workflow checks the tag and manifest, runs the offline suites,
-   and builds an OCI image for Linux amd64 and arm64.
+   and smoke-tests MCP stdio in the built image on Linux amd64 and arm64.
 2. A separate job publishes the built image to GHCR using the repository's
    GitHub Actions credentials. The image includes the ownership label
    `io.modelcontextprotocol.server.name=io.github.sustainablenlp/mcp-job-insights`.
+   The job reuses an existing version tag only when its digest matches the
+   tested image. A version tag that points to different content stops the release.
 3. Once the image is publicly accessible, the release workflow publishes
-   `server/server.json` to the MCP Registry using GitHub OIDC. It then checks
-   that the published version points to the expected image.
+   `server/server.json` to the MCP Registry using GitHub OIDC. It checks the
+   public image digest before publishing, then verifies the listing.
 
 ## How it works (the honest version)
 
