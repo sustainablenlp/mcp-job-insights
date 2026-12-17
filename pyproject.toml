@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "job-insights"
-version = "0.1.3"
+version = "0.1.4"
 description = "Company research evidence APIs and an MCP server for agents"
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
