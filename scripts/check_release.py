@@ -13,6 +13,7 @@ REPOSITORY = "sustainablenlp/mcp-job-insights"
 SERVER_NAME = "io.github.sustainablenlp/mcp-job-insights"
 REGISTRY_URL = "https://registry.modelcontextprotocol.io"
 PACKAGE_FIELDS = ("registryType", "identifier", "transport")
+README_IMAGE = re.compile(rf"ghcr\.io/{re.escape(REPOSITORY)}:[\w.-]+")
 
 
 def main() -> None:
@@ -43,6 +44,9 @@ def main() -> None:
         }.items()
     ):
         raise SystemExit(f"Registry manifest must point to the stdio image {image}.")
+    readme_images = set(README_IMAGE.findall((ROOT / "README.md").read_text(encoding="utf-8")))
+    if readme_images != {image}:
+        raise SystemExit(f"README install examples must use {image}.")
     dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
     if f'io.modelcontextprotocol.server.name="{SERVER_NAME}"' not in dockerfile:
         raise SystemExit("Dockerfile ownership label must match the Registry server name.")

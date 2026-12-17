@@ -6,20 +6,86 @@ sponsorship filings, layoff records, company profiles, and workplace evidence
 with links back to the sources. Add the separate Levels.fyi MCP server for
 compensation research.
 
-## Install from the MCP Registry
+<details>
+<summary>Install from the MCP Registry</summary>
 
-Open the [official MCP Registry listing](https://registry.modelcontextprotocol.io/?q=mcp-job-insights)
-for `io.github.sustainablenlp/mcp-job-insights`. Install it using an MCP client
-that supports OCI-backed Registry listings. You’ll need a container runtime
-that can run the image over stdio.
+Find `io.github.sustainablenlp/mcp-job-insights` in the
+[official MCP Registry](https://registry.modelcontextprotocol.io/?q=mcp-job-insights).
+The listing provides a versioned GHCR image that runs locally over stdio.
+Start Docker on the machine where your agent runs. To pin another release,
+replace the image tag in the examples with a published version from the listing.
 
-If your client accepts a custom stdio command, use `docker` as the command
-and the remaining arguments below. Replace `0.1.0` with the version you want
-from the listing:
+### Codex
+
+Register the image's stdio command with the Codex CLI. Run `codex mcp list`
+to verify the configuration, or use `/mcp` in an interactive session to check
+that the server loaded. The Registry search URL is a discovery page, so copy
+the launch command from the listing instead of passing the page to `--url`.
 
 ```bash
-docker run --rm -i ghcr.io/sustainablenlp/mcp-job-insights:0.1.0
+codex mcp add job-insights -- docker run --rm -i ghcr.io/sustainablenlp/mcp-job-insights:0.1.3
+codex mcp list
 ```
+
+[Codex MCP documentation](https://developers.openai.com/codex/mcp)
+
+### Claude Code
+
+Add the server at user scope, then verify it with `claude mcp list` or
+`/mcp` in a Claude Code session:
+
+```bash
+claude mcp add --scope user --transport stdio job-insights -- docker run --rm -i ghcr.io/sustainablenlp/mcp-job-insights:0.1.3
+claude mcp list
+```
+
+[Claude Code MCP documentation](https://code.claude.com/docs/en/mcp)
+
+### Cursor and Gemini CLI
+
+Merge this entry into `mcpServers` in `~/.cursor/mcp.json` (or
+`.cursor/mcp.json` for one Cursor project). For Gemini CLI, use
+`~/.gemini/settings.json` (or a project's `.gemini/settings.json`).
+
+```json
+{
+  "mcpServers": {
+    "job-insights": {
+      "command": "docker",
+      "args": ["run", "--rm", "-i", "ghcr.io/sustainablenlp/mcp-job-insights:0.1.3"]
+    }
+  }
+}
+```
+
+Check the server in Cursor's MCP settings or run `gemini mcp list`.
+[Cursor MCP guide](https://cursor.com/docs/context/mcp) ·
+[Gemini CLI MCP documentation](https://geminicli.com/docs/tools/mcp-server/)
+
+### VS Code
+
+Add this entry under `servers` in `.vscode/mcp.json` or open
+**MCP: Open User Configuration** for a user-level setup. Start the server
+with **MCP: List Servers**.
+
+```json
+{
+  "servers": {
+    "job-insights": {
+      "type": "stdio",
+      "command": "docker",
+      "args": ["run", "--rm", "-i", "ghcr.io/sustainablenlp/mcp-job-insights:0.1.3"]
+    }
+  }
+}
+```
+
+[VS Code MCP configuration reference](https://code.visualstudio.com/docs/agents/reference/mcp-configuration)
+
+### Other stdio clients and optional settings
+
+Use `docker` as the command and `run --rm -i ghcr.io/sustainablenlp/mcp-job-insights:0.1.3`
+as its arguments. Keep `-i` so the agent can communicate with the server over stdin.
 
 For SEC filings, set `JOB_INSIGHTS_SEC_CONTACT_EMAIL` in the client's
 environment and pass `-e JOB_INSIGHTS_SEC_CONTACT_EMAIL` before the image name.
@@ -28,13 +94,69 @@ and pass `-e JOB_INSIGHTS_BLIND_PERMISSION` the same way. For a source checkout,
 see [development setup](#development-setup) and the local instructions for
 [Claude Code](#use-in-claude-code-local-checkout) and [Codex](#use-in-codex).
 
-## Try it
+</details>
 
-> "Do a full deep dive on Stripe: immigration sponsorship, H-1B, layoffs,
-> culture, comp, benefits, remote policy, WLB, and any red flags."
-> "Does Databricks sponsor H-1B? How much?"
-> "What does a senior engineer make at Google, base vs stock vs bonus?"
-> "Any layoffs at Meta in the last year? Rumors for next quarter?"
+<details>
+<summary>Install from a local checkout without Docker</summary>
+
+From the repository root, install the `job-insights` command with Python 3.12:
+
+```bash
+uv tool install --python 3.12 --editable .
+```
+
+The installed command uses this checkout, so keep it at the same path. If your
+agent can’t find `job-insights`, use the full executable path in the directory
+printed by `uv tool dir --bin`.
+
+**Codex, Claude Code, and Gemini CLI** — run the command for your agent:
+
+```bash
+codex mcp add job-insights -- job-insights
+claude mcp add --scope user --transport stdio job-insights -- job-insights
+gemini mcp add --scope user --transport stdio job-insights job-insights
+```
+
+**Cursor** — merge this entry into `mcpServers` in `~/.cursor/mcp.json`
+or your project's `.cursor/mcp.json`. The same entry works in Gemini CLI's
+`settings.json` if you prefer editing the config file.
+
+```json
+{
+  "mcpServers": {
+    "job-insights": { "command": "job-insights", "args": [] }
+  }
+}
+```
+
+**VS Code** — merge this entry into `servers` in `.vscode/mcp.json` or your
+editor-managed user MCP configuration:
+
+```json
+{
+  "servers": {
+    "job-insights": { "type": "stdio", "command": "job-insights", "args": [] }
+  }
+}
+```
+
+**Other coding agents** — add a stdio server with command `job-insights`
+and no arguments. Set any optional provider variables in your agent's server
+environment. If you already configured the Docker install under the same name,
+replace that entry with the local command.
+
+</details>
+
+## Try it in your coding agent
+
+Use job-insights tools to answer questions like:
+
+- What are Microsoft employees’ reactions to the Voluntary Exit Offer?
+- Do a full deep dive on Stripe: immigration sponsorship, H-1B, layoffs,
+  culture, comp, benefits, remote policy, WLB, and any red flags.
+- Does Databricks sponsor H-1B? How much?
+- What does a senior engineer make at Google, base vs stock vs bonus?
+- Any layoffs at Meta in the last year? Rumors for next quarter?
 
 ## Server details
 
@@ -60,8 +182,8 @@ EDGAR restructuring filings. The server does not log in or use Blind's
 from Teamblind. `culture_reviews` provides manual review sources by default.
 Levels.fyi is a separate MCP server that can be registered alongside this one.
 
-**Install metadata:** Version `0.1.0` uses the GHCR image
-`ghcr.io/sustainablenlp/mcp-job-insights:0.1.0` and stdio transport. The
+**Install metadata:** The release uses the GHCR image
+`ghcr.io/sustainablenlp/mcp-job-insights:0.1.3` and stdio transport. The
 image includes Python 3.12 and runs on Linux amd64 or arm64. No API key is
 needed for local startup.
 
@@ -243,8 +365,7 @@ The [official MCP Registry](https://registry.modelcontextprotocol.io/) lists
 `io.github.sustainablenlp/mcp-job-insights`. Its install metadata points to a
 versioned OCI image in GitHub Container Registry (GHCR). The server runs locally
 over stdio using the client's container runtime.
-Version `0.1.0` is publicly available and the Registry points to the matching
-GHCR image. [Verified Registry entry](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.sustainablenlp%2Fmcp-job-insights/versions/0.1.0)
+The first public release was `0.1.0`. [Initial Registry entry](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.sustainablenlp%2Fmcp-job-insights/versions/0.1.0)
 
 1. The release workflow checks the tag and manifest, runs the offline suites,
    and smoke-tests MCP stdio in the built image on Linux amd64 and arm64.
@@ -346,10 +467,11 @@ To choose a version explicitly:
 
 1. Run `make release` on your branch and enter `patch`, `minor`, or `major`.
    The command updates `pyproject.toml` and the version and GHCR image tag
-   in `server/server.json`, then runs `make resolve` to refresh `uv.lock` and
+   in `server/server.json`, synchronizes the README install examples, then runs
+   `make resolve` to refresh `uv.lock` and
    `requirements.txt`. At the commit message prompt, enter your own message or
    press Enter to accept the suggested Conventional Commit message. The command
-   commits only those four files and stops if any already have uncommitted edits.
+   commits only those release files and stops if any already have uncommitted edits.
    Unrelated staged and unstaged changes stay as they are.
    If Git rejects the commit, fix the reported issue and commit the prepared
    release files directly.
