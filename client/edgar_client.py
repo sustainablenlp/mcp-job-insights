@@ -1,4 +1,4 @@
-"""Read recent SEC EDGAR Item 2.05 filings as restructuring evidence."""
+"""Read SEC EDGAR issuer metadata and Item 2.05 restructuring evidence."""
 
 from __future__ import annotations
 
@@ -74,6 +74,32 @@ def _resolve_cik(company: str, fetch: Callable[[str], str]) -> int:
     if matches:
         raise SourceAccessError("SEC EDGAR matched multiple issuers. Use an explicit CIK.")
     raise SourceAccessError("SEC EDGAR found no exact issuer match. Use a ticker or explicit CIK.")
+
+
+def _nonempty_strings(values: Any) -> list[str]:
+    if not isinstance(values, list):
+        return []
+    return [value.strip() for value in values if isinstance(value, str) and value.strip()]
+
+
+def edgar_company_profile(company: str, fetch: Callable[[str], str]) -> dict[str, Any]:
+    """Return issuer identity and listing evidence from EDGAR submissions."""
+    cik = _resolve_cik(company.strip(), fetch)
+    url = f"{SUBMISSIONS_URL}/CIK{cik:010d}.json"
+    document = _json_object(url, fetch)
+    name = document.get("name")
+    if not isinstance(name, str) or not name.strip():
+        raise SourceAccessError("SEC EDGAR issuer name was unrecognized.")
+    tickers = _nonempty_strings(document.get("tickers"))
+    exchanges = _nonempty_strings(document.get("exchanges"))
+    return {
+        "company": name,
+        "company_type": "public" if tickers and exchanges else "unknown",
+        "cik": f"{cik:010d}",
+        "tickers": tickers,
+        "exchanges": exchanges,
+        "source_url": url,
+    }
 
 
 def edgar_filings(company: str, fetch: Callable[[str], str]) -> list[dict[str, Any]]:

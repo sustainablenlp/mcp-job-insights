@@ -15,6 +15,7 @@ from mcp.client.stdio import stdio_client
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 SERVER_PATH = REPOSITORY_ROOT / "server" / "server.py"
 EXPECTED_TOOLS = {
+    "company_profile",
     "culture_reviews",
     "deep_dive_company",
     "get_company_topics",
@@ -44,6 +45,7 @@ def test_stdio_lists_tools_and_calls_local_topic_api() -> None:
         environment = os.environ.copy()
         environment["JOB_INSIGHTS_CACHE_DIR"] = cache_dir
         environment["JOB_INSIGHTS_BLIND_PERMISSION"] = "0"
+        environment.pop("JOB_INSIGHTS_SEC_CONTACT_EMAIL", None)
         parameters = StdioServerParameters(
             command=sys.executable,
             args=[str(SERVER_PATH)],
@@ -70,6 +72,13 @@ async def _check_stdio(parameters: StdioServerParameters) -> None:
             assert not result.isError
             topics = result.structuredContent["result"]
             assert len(topics) == 10
+            profile = await session.call_tool("company_profile", {"company": "Tekion"})
+            assert not profile.isError
+            assert profile.structuredContent["company_type"] == "unknown"
+            assert {source["source"]: source["status"] for source in profile.structuredContent["sources"]} == {
+                "SEC EDGAR": "unavailable",
+                "Crunchbase": "disabled",
+            }
             for tool, arguments in (
                 ("search_blind", {"company": "Tekion", "topic": "culture"}),
                 ("read_blind_post", {"url": "https://www.teamblind.com/post/example"}),

@@ -2,6 +2,10 @@
 
 ## Progress
 
+- Addressed review findings for company identity collisions and MyVisaJobs sign-in interstitials.
+
+- Added company profiles to the library and MCP, with source coverage and optional Crunchbase credentials. Updated the README's post-M5 section.
+
 - Added releases after successful `main` CI. The bot selects a patch only when the version is already released and reuses the tag-based publisher.
 
 - Added local release preparation through `make release`. It prompts for a patch, minor, or major bump, updates the matching versions, refreshes resolved requirements, and asks for a message before committing only the release files. Publication remains a separate tag push after CI passes.

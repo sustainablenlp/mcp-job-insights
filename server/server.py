@@ -86,6 +86,12 @@ def layoff_history(company: str, warn_exact_employer: bool = False) -> dict[str,
     return api.layoff_history(company, warn_exact_employer=warn_exact_employer)
 
 
+@mcp.tool()
+def company_profile(company: str, include_crunchbase: bool = False) -> dict[str, Any]:
+    """Research company type with SEC EDGAR and opt-in Crunchbase API access."""
+    return api.company_profile(company, include_crunchbase)
+
+
 def main() -> None:
     """Run the public MCP stdio adapter."""
     mcp.run()

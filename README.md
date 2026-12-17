@@ -53,6 +53,7 @@ needed for local startup.
 | `get_company_topics(company)` | Blind | **M0 implemented.** Builds candidate topic URLs offline, without verifying that the pages exist. |
 | `read_blind_post(url)` | Blind | **M0 implemented.** Full text (capped ~6,000 chars) of one public Blind post, comments included. |
 | `research_company(company, question, max_posts)` | Blind | **M0 implemented.** Expands a question into the right Blind topics, fetches those topic pages, ranks threads against the question, returns the top threads with sources. The *agent* synthesizes the answer — the tool returns evidence, not a verdict. |
+| `company_profile(company, include_crunchbase=False)` | SEC EDGAR, optional Crunchbase API | Returns company type evidence with source links. |
 | `deep_dive_company(company, areas, max_posts_per_area)` | Blind | **M0 implemented.** The full 10-area checklist in one call. Pass `areas` to run a subset. |
 | `visa_sponsorship(company)` | MyVisaJobs public employer search | **M2 implemented.** H-1B LCA and green-card LC filing counts with source links, limitations, and a browser fallback. |
 | `green_card_sponsorship(company)` | MyVisaJobs public employer search | **M2 implemented.** Employer labor certification filing evidence, with source links and a browser fallback. |
@@ -107,7 +108,7 @@ evidence = insights.research_company("Tekion Corp", "culture and WLB")
 | 2. Work authorization | `visa_sponsorship` for H-1B; Blind `work-authorization` topic for L-1/O-1 | No public database exists for L-1/O-1 — anecdotes are the only source, and the tool says so. |
 | 3. Layoffs | `layoff_history` (M3) | Dated, sourced events beat rumors. Rumors stay on Blind, labelled as rumors. |
 | 4. Culture | `culture_reviews` (M4) | Public Blind discussions with permission and links to rated reviews for manual lookup. |
-| 5. Company type | Public fact, not gossip | Crunchbase (startups) / SEC EDGAR (public). Blind threads help only on "what it feels like". |
+| 5. Company type | `company_profile` | SEC EDGAR provides listing evidence. The optional Crunchbase API provides company records. |
 | 6. Compensation | **Levels.fyi MCP** (M1) | Verified offer data, base/stock/bonus split by level. Blind offer threads are the backup. Published pay bands: payband-mcp. |
 | 7. Benefits | Thin everywhere | No aggregator exists for premium/copay/OOP-max detail — it lives in offer letters and HR docs. Glassdoor benefits text is the best available; expect little and say so. |
 | 8. Location / remote | Blind `location-remote` + careers pages | RTO/hybrid threads are frequent and dated on Blind. |
@@ -482,16 +483,32 @@ pay bands), prefer the official sources (MyVisaJobs, WARN/EDGAR,
 Levels.fyi) over Blind; use Blind for what it's actually for — what it
 feels like inside, and rumors labelled as rumors.
 
-## What to build next (after M3–M5)
+## After M3–M5: Company profiles and authenticated sources
+
+Call `company_profile(company)` to look up SEC EDGAR listing evidence. Set
+`JOB_INSIGHTS_SEC_CONTACT_EMAIL` in the server environment before using EDGAR.
+Pass an exact issuer name, ticker, or explicit CIK. The tool uses ticker and
+exchange evidence to identify a public company. An issuer without listing
+evidence, or a company with no resolved profile, may return `unknown`.
+
+For Crunchbase, set `JOB_INSIGHTS_CRUNCHBASE_API_KEY` in the server environment
+and call `company_profile(company, include_crunchbase=True)`. This opts in to the
+official authenticated API and requires an API plan with access to the lookup.
+The client checks robots.txt before sending the key to an API endpoint.
+Crunchbase currently returns HTTP 401 for an unauthenticated robots request,
+so the lookup reports unavailable when it cannot verify that policy.
+Use the source links to verify the returned company and evidence before drawing
+conclusions about ownership or funding stage.
+When providers resolve different names, the tool keeps each profile and sets
+`identity_conflict` to true. The overall company type remains `unknown`.
+
+Signed-in Blind automation remains deferred under the repository access policy.
+To read a private channel or a personal feed, sign in and browse directly
+through Blind in your browser.
+
+## What to build next
 
 1. **A second company, live.** Run `deep_dive_company` and
    `research_company` on a company you know well (e.g. your current / past
    employer) and judge the threads yourself — is the ranking picking the
    right threads? These are both available in M0.
-2. **Company type, properly.** Crunchbase (paid API) for startups, SEC EDGAR
-   (free API) for public companies — a `company_profile` tool.
-3. **Authenticated mode (opt-in only).** If you want your Blind feed / private
-   channels, add a Playwright mode modelled on teamblind-mcp: you log in
-   yourself in a browser, the server reuses your session, and it never
-   stores your password. Keep it behind an explicit flag, with the ToS
-   warning in the README.
