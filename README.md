@@ -158,9 +158,9 @@ candidates but cannot identify one exact match, it lists their names and
 profile links. Call the same tool again with the original `company` and the
 chosen candidate's `source_url` as `employer_profile_url`. Counts stay with the matched
 entity and the filing period is unknown when the result does not identify
-one. The status distinguishes a recognized no-match response, a block, an
-unavailable source, and an unrecognized page. Each includes the manual search
-link.
+one. The status distinguishes a recognized no-match response, a block
+(including a sign-in page), and an unavailable result (including an
+unrecognized page). Each includes the manual search link.
 
 ### M3 — Layoff evidence from WARN and EDGAR ✅ IMPLEMENTED
 `layoff_history(company)` returns dated records, their source URLs, and the
