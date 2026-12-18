@@ -25,7 +25,7 @@ that the server loaded. The Registry search URL is a discovery page, so copy
 the launch command from the listing instead of passing the page to `--url`.
 
 ```bash
-codex mcp add job-insights -- docker run --rm -i ghcr.io/sustainablenlp/mcp-job-insights:0.1.4
+codex mcp add job-insights -- docker run --rm -i ghcr.io/sustainablenlp/mcp-job-insights:0.1.5
 codex mcp list
 ```
 
@@ -37,7 +37,7 @@ Add the server at user scope, then verify it with `claude mcp list` or
 `/mcp` in a Claude Code session:
 
 ```bash
-claude mcp add --scope user --transport stdio job-insights -- docker run --rm -i ghcr.io/sustainablenlp/mcp-job-insights:0.1.4
+claude mcp add --scope user --transport stdio job-insights -- docker run --rm -i ghcr.io/sustainablenlp/mcp-job-insights:0.1.5
 claude mcp list
 ```
 
@@ -54,7 +54,7 @@ Merge this entry into `mcpServers` in `~/.cursor/mcp.json` (or
   "mcpServers": {
     "job-insights": {
       "command": "docker",
-      "args": ["run", "--rm", "-i", "ghcr.io/sustainablenlp/mcp-job-insights:0.1.4"]
+      "args": ["run", "--rm", "-i", "ghcr.io/sustainablenlp/mcp-job-insights:0.1.5"]
     }
   }
 }
@@ -76,7 +76,7 @@ with **MCP: List Servers**.
     "job-insights": {
       "type": "stdio",
       "command": "docker",
-      "args": ["run", "--rm", "-i", "ghcr.io/sustainablenlp/mcp-job-insights:0.1.4"]
+      "args": ["run", "--rm", "-i", "ghcr.io/sustainablenlp/mcp-job-insights:0.1.5"]
     }
   }
 }
@@ -86,7 +86,7 @@ with **MCP: List Servers**.
 
 ### Other stdio clients and optional settings
 
-Use `docker` as the command and `run --rm -i ghcr.io/sustainablenlp/mcp-job-insights:0.1.4`
+Use `docker` as the command and `run --rm -i ghcr.io/sustainablenlp/mcp-job-insights:0.1.5`
 as its arguments. Keep `-i` so the agent can communicate with the server over stdin.
 
 For SEC filings, set `JOB_INSIGHTS_SEC_CONTACT_EMAIL` in the client's
@@ -185,7 +185,7 @@ from Teamblind. `culture_reviews` provides manual review sources by default.
 Levels.fyi is a separate MCP server that can be registered alongside this one.
 
 **Install metadata:** The release uses the GHCR image
-`ghcr.io/sustainablenlp/mcp-job-insights:0.1.4` and stdio transport. The
+`ghcr.io/sustainablenlp/mcp-job-insights:0.1.5` and stdio transport. The
 image includes Python 3.12 and runs on Linux amd64 or arm64. No API key is
 needed for local startup.
 
