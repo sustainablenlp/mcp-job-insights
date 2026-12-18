@@ -1,5 +1,7 @@
 # mcp-job-insights — company research from an agent harness
 
+[![MCP Job Insights MCP server](https://mcprush.com/badge/mcp-job-insights/card.svg?theme=light)](https://mcprush.com/to/mcp-job-insights?ref=badge)
+
 Research an employer before you apply or accept an offer. **MCP Job Insights**
 gives Claude Code, Codex, Cursor, and other MCP clients tools to find visa
 sponsorship filings, layoff records, company profiles, and workplace evidence
