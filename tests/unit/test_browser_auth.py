@@ -3,8 +3,8 @@
 import httpx
 import pytest
 
-from client.blind_client import BlindBlocked, BlindClient, BlindPermissionRequired, BlindUnavailable
-from client.myvisajobs_client import MyVisaJobsClient
+from client.blind_client import BLIND_BROWSER_POLICY, BlindBlocked, BlindClient, BlindPermissionRequired, BlindUnavailable
+from client.myvisajobs_client import VISA_BROWSER_POLICY, MyVisaJobsClient
 
 TOPIC = "<h1>Acme Culture Discussions</h1><article><a href='/post/acme'>Acme culture</a></article>"
 EMPLOYERS = """<table><tr><td>1</td><td><a href='/employer/acme/'>Acme</a></td>
@@ -37,7 +37,7 @@ def test_blind_authentication_handoff_returns_parsed_posts_without_caching(
     client = configured_client(BlindClient(tmp_path), response)
     target = client.topic_url("Acme", "culture")
     seen = []
-    def handoff(self, url):
+    def handoff(self, url, policy):
         seen.append(url)
         return TOPIC
     monkeypatch.setattr(browser_auth.BrowserHandoff, "read", handoff)
@@ -78,7 +78,7 @@ def test_myvisajobs_authentication_handoff_uses_existing_parser(tmp_path, monkey
     from client import browser_auth
     monkeypatch.setenv("JOB_INSIGHTS_BROWSER_AUTH", "1")
     client = configured_client(MyVisaJobsClient(tmp_path), httpx.Response(200, text=SIGN_IN))
-    monkeypatch.setattr(browser_auth.BrowserHandoff, "read", lambda self, url: EMPLOYERS)
+    monkeypatch.setattr(browser_auth.BrowserHandoff, "read", lambda self, url, policy: EMPLOYERS)
     with browser_auth.browser_auth_scope():
         result = client.visa_sponsorship("Acme")
     assert result["status"] == "searched"
@@ -106,13 +106,13 @@ def test_cancel_does_not_reopen_browser_or_return_evidence(monkeypatch):
     from client import browser_auth
     session = browser_auth.BrowserHandoff()
     attempted = []
-    def cancelled(url):
+    def cancelled(url, policy):
         attempted.append(url)
         raise browser_auth.BrowserAuthError("Human handoff cancelled.")
     monkeypatch.setattr(session, "_read", cancelled)
     for _ in range(2):
         with pytest.raises(browser_auth.BrowserAuthError):
-            session.read("https://www.teamblind.com/company/Acme/posts/acme-culture")
+            session.read("https://www.teamblind.com/company/Acme/posts/acme-culture", BLIND_BROWSER_POLICY)
     assert len(attempted) == 1
     session.close()
 
@@ -128,7 +128,7 @@ def test_handoff_rejects_wrong_page(actual):
     from client import browser_auth
     with pytest.raises(browser_auth.BrowserAuthError):
         browser_auth.verify_destination(
-            "https://www.teamblind.com/company/Acme/posts/acme-culture", actual,
+            "https://www.teamblind.com/company/Acme/posts/acme-culture", actual, BLIND_BROWSER_POLICY,
         )
 
 
@@ -167,11 +167,11 @@ def test_browser_handoff_reads_only_after_continue_and_offline(
     try:
         url = "https://www.teamblind.com/company/Acme/posts/acme-culture"
         if success:
-            assert session.read(url) == TOPIC
+            assert session.read(url, BLIND_BROWSER_POLICY) == TOPIC
             page.evaluate.assert_called_once()
         else:
             with pytest.raises(browser_auth.BrowserAuthError):
-                session.read(url)
+                session.read(url, BLIND_BROWSER_POLICY)
             page.evaluate.assert_not_called()
         page.goto.assert_called_once()
         assert page.goto.call_args.args == (url,)
@@ -203,7 +203,7 @@ def test_browser_control_page_is_isolated_and_includes_exact_destination(monkeyp
     session = browser_auth.BrowserHandoff()
     try:
         with pytest.raises(browser_auth.BrowserAuthError):
-            session.read(url)
+            session.read(url, VISA_BROWSER_POLICY)
         markup = control.set_content.call_args.args[0]
         assert url in markup
         assert "Continue" in markup and "Cancel" in markup
@@ -222,3 +222,129 @@ def test_blind_post_cannot_reach_disallowed_route(tmp_path, monkeypatch, path):
     with pytest.raises(BlindError):
         client.read_blind_post("https://www.teamblind.com" + path)
     client.close()
+
+
+@pytest.mark.unit
+def test_shared_browser_engine_accepts_a_new_registered_source(monkeypatch):
+    """A new provider requires a policy, not edits to the browser engine."""
+    from unittest.mock import Mock
+    import playwright.sync_api
+    from client import browser_auth
+
+    policy = browser_auth.BrowserAuthPolicy("Example Research", "research.example.test",
+                                            r"/reports/[a-z]+")
+    url = "https://research.example.test/reports/acme"
+    runtime = Mock()
+    monkeypatch.setattr(playwright.sync_api, "sync_playwright", lambda: runtime)
+    browser = runtime.start.return_value.chromium.launch.return_value
+    context, control_context, page, control = (Mock() for _ in range(4))
+    browser.new_context.side_effect = [context, control_context]
+    context.new_page.return_value = page
+    context.pages = [page]
+    control_context.new_page.return_value = control
+    page.is_closed.return_value = control.is_closed.return_value = False
+    control.evaluate.return_value = "continue"
+    page.url = url
+    page.locator.return_value.count.return_value = 0
+    page.evaluate.return_value = "<h1>Acme report</h1>"
+    session = browser_auth.BrowserHandoff()
+    try:
+        assert session.read(url, policy) == "<h1>Acme report</h1>"
+        page.goto.assert_called_once()
+        assert "Example Research" in control.set_content.call_args.args[0]
+    finally:
+        session.close()
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("url", [
+    "http://research.example.test/reports/acme",
+    "https://wrong.example.test/reports/acme",
+    "https://research.example.test/private/acme",
+    "https://research.example.test/reports/../private",
+    "https://research.example.test/reports/%2Fprivate",
+    "https://user@research.example.test/reports/acme",
+])
+def test_provider_policy_rejects_unapproved_destinations_before_browser(url):
+    from client import browser_auth
+    policy = browser_auth.BrowserAuthPolicy("Example Research", "research.example.test",
+                                            r"/reports/[a-z]+")
+    with pytest.raises(browser_auth.BrowserAuthError):
+        policy.validate(url)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("status,html,location,expected", [
+    (401, "", "", "sign_in"),
+    (200, "<h1>Sign in to Example Research</h1>", "", "sign_in"),
+    (200, "<title>Example Research | Log in</title>", "", "sign_in"),
+    (302, "", "https://sso.example.test/oauth2/authorize", "sign_in"),
+    (302, "", "https://other.example.test/reports/acme", None),
+    (403, "<h1>Access denied</h1>", "", None),
+    (429, "", "", None),
+    (200, "<h1>Verify you are human</h1>", "", "challenge"),
+])
+def test_provider_neutral_auth_detection(status, html, location, expected):
+    from client import browser_auth
+    policy = browser_auth.BrowserAuthPolicy("Example Research", "research.example.test",
+                                            r"/reports/[a-z]+")
+    assert browser_auth.classify_auth_response(
+        status, html, location, policy=policy
+    ) == expected
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("status,robots,register,expected", [
+    (401, "User-agent: *\nDisallow:", True, True),
+    (200, "User-agent: *\nDisallow:", True, True),
+    (401, "User-agent: *\nDisallow: /reports/", True, False),
+    (401, "User-agent: *\nDisallow:", False, False),
+    (403, "User-agent: *\nDisallow:", True, False),
+    (429, "User-agent: *\nDisallow:", True, False),
+])
+def test_shared_http_transport_hands_off_only_eligible_html_sources(
+    monkeypatch, status, robots, register, expected,
+):
+    from client import browser_auth
+    from client.layoff_http import LayoffHTTP, SourceAccessError
+    monkeypatch.setenv("JOB_INSIGHTS_BROWSER_AUTH", "1")
+    monkeypatch.setattr("client.layoff_http.REQUEST_INTERVAL_SECONDS", 0)
+    policy = browser_auth.BrowserAuthPolicy("Example Research", "research.example.test",
+                                            r"/reports/[a-z]+")
+    url = "https://research.example.test/reports/acme"
+    observed = []
+    def reply(request):
+        if request.url.path == "/robots.txt":
+            return httpx.Response(200, text=robots)
+        return httpx.Response(status, text="<h1>Sign in to Example Research</h1>")
+    def handoff(self, target, supplied_policy):
+        observed.append((target, supplied_policy))
+        return "<h1>Parsed report</h1>"
+    monkeypatch.setattr(browser_auth.BrowserHandoff, "read", handoff)
+    http = LayoffHTTP(transport=httpx.MockTransport(reply))
+    with browser_auth.browser_auth_scope():
+        if expected:
+            assert http.fetch(url, browser_policy=policy) == "<h1>Parsed report</h1>"
+            assert all(key[0] != url for key in http._cache)
+        else:
+            with pytest.raises(SourceAccessError):
+                http.fetch(url, **({"browser_policy": policy} if register else {}))
+    assert observed == ([(url, policy)] if expected else [])
+
+
+@pytest.mark.unit
+def test_header_authenticated_api_cannot_request_browser_handoff(monkeypatch):
+    from client import browser_auth
+    from client.layoff_http import LayoffHTTP, SourceAccessError
+
+    monkeypatch.setenv("JOB_INSIGHTS_BROWSER_AUTH", "1")
+    policy = browser_auth.BrowserAuthPolicy(
+        "Example Research", "research.example.test", r"/reports/[a-z]+",
+    )
+    http = LayoffHTTP(transport=httpx.MockTransport(
+        lambda _: pytest.fail("Invalid API browser policy reached network")
+    ))
+    with browser_auth.browser_auth_scope():
+        with pytest.raises(SourceAccessError, match="API requests cannot"):
+            http.fetch("https://research.example.test/reports/acme",
+                       headers={"Authorization": "Bearer test"}, browser_policy=policy)

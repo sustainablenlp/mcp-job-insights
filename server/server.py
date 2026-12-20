@@ -21,28 +21,28 @@ api = JobInsightsAPI()
 _research_lock = threading.Lock()
 
 
-def _browser_research(operation, cancelled, *args):
+def _browser_research(operation, cancelled, *args, **kwargs):
     # Keep synchronous Playwright on one worker thread; never read MCP stdin.
     # Serialize access to the shared source clients and local browser prompt.
     with _research_lock, browser_auth_scope(cancelled):
         if cancelled.is_set():
             raise RuntimeError("MCP tool call cancelled.")
-        return operation(*args)
+        return operation(*args, **kwargs)
 
 
-async def _research(operation, *args):
+async def _research(operation, *args, **kwargs):
     cancelled = threading.Event()
     try:
-        return await asyncio.to_thread(_browser_research, operation, cancelled, *args)
+        return await asyncio.to_thread(_browser_research, operation, cancelled, *args, **kwargs)
     except asyncio.CancelledError:
         cancelled.set()
         raise
 
 
 @mcp.tool()
-def get_company_topics(company: str) -> list[dict[str, str]]:
+async def get_company_topics(company: str) -> list[dict[str, str]]:
     """List the 10 known Blind topic page URLs for a company; makes no network request."""
-    return api.get_company_topics(company)
+    return await _research(api.get_company_topics, company)
 
 
 @mcp.tool()
@@ -104,15 +104,15 @@ async def green_card_sponsorship(
 
 
 @mcp.tool()
-def layoff_history(company: str, warn_exact_employer: bool = False) -> dict[str, Any]:
+async def layoff_history(company: str, warn_exact_employer: bool = False) -> dict[str, Any]:
     """Find dated layoff evidence. Use exact WARN matching to select a published employer."""
-    return api.layoff_history(company, warn_exact_employer=warn_exact_employer)
+    return await _research(api.layoff_history, company, warn_exact_employer=warn_exact_employer)
 
 
 @mcp.tool()
-def company_profile(company: str, include_crunchbase: bool = False) -> dict[str, Any]:
+async def company_profile(company: str, include_crunchbase: bool = False) -> dict[str, Any]:
     """Research company type with SEC EDGAR and opt-in Crunchbase API access."""
-    return api.company_profile(company, include_crunchbase)
+    return await _research(api.company_profile, company, include_crunchbase)
 
 
 def main() -> None:

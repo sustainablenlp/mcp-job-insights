@@ -63,4 +63,4 @@
 
 - `README.md` is currently modified before implementation; preserve its roadmap content when updating it.
 
-- Added a shared, opt-in Playwright authentication handoff for Blind/MyVisaJobs, preserving source permission and robots checks, prompt in an isolated browser window, offline same-page snapshot and normal source parsing. Each MCP research call owns its temporary browser; other access failures remain blocked. Updated Make launch prerequisites, lock/export and docs. Live desktop sign-in is pending operator validation.
+- Added a shared, opt-in Playwright authentication handoff for registered HTML sources (Blind, MyVisaJobs and Indiana WARN) with reusable provider policies and shared HTTP transport integration, preserving source permission and robots checks, prompt in an isolated browser window, offline same-page snapshot and normal source parsing. Each MCP research call owns its temporary browser; other access failures remain blocked. Updated Make launch prerequisites, lock/export and docs. Live desktop sign-in is pending operator validation.

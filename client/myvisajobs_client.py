@@ -17,11 +17,14 @@ import httpx
 from bs4 import BeautifulSoup
 
 from client.browser_auth import (
-    BrowserAuthError, access_page_kind, is_auth_redirect, read_authenticated,
+    BrowserAuthError, BrowserAuthPolicy, classify_auth_response, read_authenticated,
 )
 
 BASE_URL = "https://www.myvisajobs.com"
 SEARCH_URL = f"{BASE_URL}/employers/search.aspx"
+VISA_BROWSER_POLICY = BrowserAuthPolicy(
+    "MyVisaJobs", "www.myvisajobs.com", r"/employers/search\.aspx",
+)
 USER_AGENT = "job-insights-mcp/0.1 (public company research)"
 CACHE_TTL_SECONDS = 6 * 60 * 60
 REQUEST_INTERVAL_SECONDS = 1.5
@@ -136,13 +139,13 @@ class MyVisaJobsClient:
         if response.status_code in (301, 302, 303, 307, 308):
             location = response.headers.get("Location", "")
             redirect = urljoin(url, location)
-            if is_auth_redirect(redirect):
+            if classify_auth_response(response.status_code, location=redirect, policy=VISA_BROWSER_POLICY) == "sign_in":
                 raise MyVisaJobsAuthenticationRequired("MyVisaJobs requires sign-in for this page.")
             target = urlparse(redirect)
             if target.scheme != "https" or target.netloc != "www.myvisajobs.com":
                 raise MyVisaJobsBlocked("MyVisaJobs redirected outside its public HTTPS host.")
             raise MyVisaJobsUnavailable("MyVisaJobs redirected the request; retry in a browser.")
-        if response.status_code == 401 and access_page_kind(response.text) != "challenge":
+        if response.status_code == 401 and classify_auth_response(401, response.text, policy=VISA_BROWSER_POLICY) == "sign_in":
             raise MyVisaJobsAuthenticationRequired("MyVisaJobs requires sign-in (HTTP 401).")
         if response.status_code in (401, 403, 429):
             raise MyVisaJobsBlocked(
@@ -156,7 +159,7 @@ class MyVisaJobsClient:
         if len(response.content) > MAX_HTML_BYTES:
             raise MyVisaJobsUnavailable("MyVisaJobs response exceeded the 2 MB safety limit.")
         body = response.text
-        kind = access_page_kind(body)
+        kind = classify_auth_response(200, body, policy=VISA_BROWSER_POLICY)
         if kind == "sign_in":
             raise MyVisaJobsAuthenticationRequired("MyVisaJobs requires sign-in for this page.")
         if kind == "challenge":
@@ -191,7 +194,7 @@ class MyVisaJobsClient:
             )
         try:
             body = self._request(url)
-            kind = access_page_kind(body)
+            kind = classify_auth_response(200, body, policy=VISA_BROWSER_POLICY)
             if kind == "sign_in":
                 raise MyVisaJobsAuthenticationRequired("MyVisaJobs requires sign-in for this page.")
             if kind == "challenge":
@@ -199,7 +202,7 @@ class MyVisaJobsClient:
             return body
         except MyVisaJobsAuthenticationRequired as exc:
             try:
-                return read_authenticated(url)
+                return read_authenticated(url, VISA_BROWSER_POLICY)
             except BrowserAuthError as error:
                 raise MyVisaJobsAuthenticationRequired(str(error)) from exc
 

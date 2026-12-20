@@ -9,24 +9,20 @@ from __future__ import annotations
 
 from contextlib import contextmanager, suppress
 from contextvars import ContextVar
+from dataclasses import dataclass
 from html import escape
 import os
 import re
 import threading
 import time
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 from bs4 import BeautifulSoup
 
 BROWSER_AUTH_ENV = "JOB_INSIGHTS_BROWSER_AUTH"
-AUTH_HOSTS = {"www.teamblind.com", "www.myvisajobs.com"}
 HANDOFF_TIMEOUT_SECONDS = 120
 MAX_HTML_BYTES = 2_000_000
-AUTH_HEADING = re.compile(
-    r"(?:myvisajobs |blind |teamblind )?(?:sign in|log in|login)"
-    r"(?: required| to continue| to myvisajobs| to blind| to teamblind)?"
-    r"(?: myvisajobs| blind| teamblind)?"
-)
+AUTH_HEADING = re.compile(r"(?:sign in|log in|login)(?: required| to continue)?")
 CHALLENGE_HEADING = re.compile(
     r"(?:access denied|verify you are human|just a moment|security check|"
     r"attention required|too many requests)(?: .*)?"
@@ -38,16 +34,62 @@ class BrowserAuthError(RuntimeError):
     """An authentication attempt could not safely resume."""
 
 
-def access_page_kind(html: str) -> str | None:
-    """Distinguish sign-in interstitials from explicit access challenges."""
+@dataclass(frozen=True)
+class BrowserAuthPolicy:
+    """Trusted source-adapter registration, never a tool/model-supplied policy.
+
+    A client validates the requested page and its provider permission/robots
+    policy before asking for handoff. This policy restricts that handoff further
+    to the adapter's declared host and research paths.
+    """
+
+    name: str
+    host: str
+    path_pattern: str
+    login_aliases: tuple[str, ...] = ()
+
+    def validate(self, url: str) -> None:
+        try:
+            parsed = urlsplit(url)
+            if (
+                parsed.scheme == "https" and parsed.netloc == parsed.hostname == self.host
+                and not parsed.fragment and not any(ord(c) <= 32 for c in url)
+                and re.fullmatch(self.path_pattern, parsed.path)
+            ):
+                segments = [unquote(segment) for segment in parsed.path.split("/")]
+                if all(segment not in {".", ".."} and not any(
+                    c in segment for c in "/\\%;?#"
+                ) for segment in segments):
+                    return
+        except ValueError:
+            pass
+        raise BrowserAuthError("Requested page is outside the source's registered research policy.")
+
+
+def _normalized(value: str) -> str:
+    return " ".join(re.findall(r"[a-z0-9]+", value.casefold()))
+
+
+def access_page_kind(html: str, policy: BrowserAuthPolicy | None = None) -> str | None:
+    """Distinguish explicit login headings/forms from access challenges."""
     soup = BeautifulSoup(html, "html.parser")
-    headings = [" ".join(re.findall(r"[a-z0-9]+", node.get_text(" ", strip=True).casefold()))
-                for node in soup.select("title, h1")]
+    headings = [_normalized(node.get_text(" ", strip=True)) for node in soup.select("title, h1")]
     if any(CHALLENGE_HEADING.fullmatch(heading) for heading in headings) or soup.select_one(
         "iframe[src*='captcha'], iframe[title*='captcha' i], #challenge-form"
     ):
         return "challenge"
-    if any(AUTH_HEADING.fullmatch(heading) for heading in headings) or soup.select_one(
+    candidates = set(headings)
+    if policy:
+        for name in (policy.name, *policy.login_aliases):
+            name = _normalized(name)
+            for heading in headings:
+                for prefix in (f"{name} ",):
+                    if heading.startswith(prefix):
+                        candidates.add(heading[len(prefix):])
+                for suffix in (f" to {name}", f" for {name}", f" {name}"):
+                    if heading.endswith(suffix):
+                        candidates.add(heading[:-len(suffix)])
+    if any(AUTH_HEADING.fullmatch(heading) for heading in candidates) or soup.select_one(
         "form input[type=password]"
     ):
         return "sign_in"
@@ -56,20 +98,31 @@ def access_page_kind(html: str) -> str | None:
 
 def is_auth_redirect(url: str) -> bool:
     """Only an explicit login/SSO destination qualifies; arbitrary redirects do not."""
-    parsed = urlsplit(url)
-    return parsed.scheme == "https" and bool(parsed.hostname) and bool(AUTH_PATH.search(parsed.path))
-
-
-def verify_destination(expected: str, actual: str) -> None:
-    """Never read from an identity provider, different page, or tokenized redirect."""
     try:
-        a, b = urlsplit(expected), urlsplit(actual)
-        if (a.scheme == b.scheme == "https" and a.netloc == b.netloc
-                and a.netloc in AUTH_HOSTS and a.path.rstrip("/") == b.path.rstrip("/")
-                and a.query == b.query and not b.fragment):
-            return
+        parsed = urlsplit(url)
+        return parsed.scheme == "https" and bool(parsed.hostname) and bool(AUTH_PATH.search(parsed.path))
     except ValueError:
-        pass
+        return False
+
+
+def classify_auth_response(status: int, html: str = "", location: str = "", *,
+                           policy: BrowserAuthPolicy) -> str | None:
+    """Provider-neutral authentication classifier, not a generic error retry."""
+    if status in (301, 302, 303, 307, 308):
+        return "sign_in" if is_auth_redirect(location) else None
+    if status in (200, 401):
+        kind = access_page_kind(html, policy)
+        return kind or ("sign_in" if status == 401 else None)
+    return None  # Generic denials, rate limits, and outages are never handoff triggers.
+
+
+def verify_destination(expected: str, actual: str, policy: BrowserAuthPolicy) -> None:
+    """Never read from an identity provider, different page, or tokenized redirect."""
+    policy.validate(expected)
+    policy.validate(actual)
+    a, b = urlsplit(expected), urlsplit(actual)
+    if a.path.rstrip("/") == b.path.rstrip("/") and a.query == b.query:
+        return
     raise BrowserAuthError("Return to the exact requested research page before continuing; no page was read.")
 
 
@@ -96,18 +149,19 @@ class BrowserHandoff:
         self._failed_hosts = set()
         self._deadline = None
 
-    def read(self, url: str) -> str:
-        host = urlsplit(url).netloc
+    def read(self, url: str, policy: BrowserAuthPolicy) -> str:
+        policy.validate(url)
+        host = policy.host
         if host in self._failed_hosts:
             raise BrowserAuthError("Earlier authentication handoff stopped; no automatic retry.")
         try:
-            return self._read(url)
+            return self._read(url, policy)
         except BrowserAuthError:
             self._failed_hosts.add(host)
             raise
 
-    def _read(self, url: str) -> str:
-        verify_destination(url, url)
+    def _read(self, url: str, policy: BrowserAuthPolicy) -> str:
+        policy.validate(url)
         if self._cancelled.is_set():
             raise BrowserAuthError("MCP tool call cancelled.")
         if self._deadline is None:
@@ -122,7 +176,7 @@ class BrowserHandoff:
             if self._browser is None:
                 self._playwright = sync_playwright().start()
                 self._browser = self._playwright.chromium.launch(headless=False)
-            host = urlsplit(url).netloc
+            host = policy.host
             if host not in self._contexts:
                 self._contexts[host] = self._browser.new_context(
                     accept_downloads=False, service_workers="block",
@@ -138,7 +192,7 @@ class BrowserHandoff:
                     '<title>Job Insights — human sign-in</title>'
                     '<main style="font:18px system-ui;max-width:720px;margin:60px auto">'
                     '<h1>Sign in to continue research</h1>'
-                    f'<p>Source: {escape(host)}</p><p>Requested page: <code>{escape(url)}</code></p>'
+                    f'<p>Source: {escape(policy.name)} ({escape(host)})</p><p>Requested page: <code>{escape(url)}</code></p>'
                     '<p>Switch to the research browser window, sign in yourself '
                     'using the site’s normal authentication, then return to the requested page (copy the URL above if necessary). '
                     'Do not send credentials to your agent. Return here and select Continue '
@@ -165,15 +219,15 @@ class BrowserHandoff:
                         for other in list(context.pages):
                             if other != page:
                                 other.close()
-                        verify_destination(url, page.url)
+                        verify_destination(url, page.url, policy)
                         if page.locator("input[type=password]:visible, iframe[title*='captcha' i]:visible, iframe[src*='captcha' i]:visible, #challenge-form:visible").count():
                             raise BrowserAuthError("Sign-in or verification is still visible; no evidence was read.")
                         body = page.evaluate(SNAPSHOT)
                         if len(body.encode("utf-8")) > MAX_HTML_BYTES:
                             raise BrowserAuthError("Rendered research page exceeded the safety limit.")
-                        if access_page_kind(body):
+                        if access_page_kind(body, policy):
                             raise BrowserAuthError("Authentication or access challenge remains; no evidence was read.")
-                        verify_destination(url, page.url)
+                        verify_destination(url, page.url, policy)
                         return body
                     control.wait_for_timeout(250)
                 raise BrowserAuthError("Authentication handoff timed out; no evidence was read.")
@@ -217,11 +271,12 @@ def browser_auth_scope(cancelled: threading.Event | None = None):
             session.close()
 
 
-def read_authenticated(url: str) -> str:
+def read_authenticated(url: str, policy: BrowserAuthPolicy) -> str:
+    policy.validate(url)
     session = _active.get()
     if session is None:
         raise BrowserAuthError(
             f"Sign-in required. Enable {BROWSER_AUTH_ENV}=1 on a local graphical desktop "
             "and use make install-browser, or review the source manually."
         )
-    return session.read(url)
+    return session.read(url, policy)

@@ -17,10 +17,13 @@ import httpx
 from bs4 import BeautifulSoup
 
 from client.browser_auth import (
-    BrowserAuthError, access_page_kind, is_auth_redirect, read_authenticated,
+    BrowserAuthError, BrowserAuthPolicy, access_page_kind, classify_auth_response, read_authenticated,
 )
 
 BASE_URL = "https://www.teamblind.com"
+BLIND_BROWSER_POLICY = BrowserAuthPolicy(
+    "Blind", "www.teamblind.com", r"(?:/company/[^/]+/posts(?:/[^/]+)?|/post/[^/]+)/?", ("Teamblind",),
+)
 BLIND_PERMISSION_ENV = "JOB_INSIGHTS_BLIND_PERMISSION"
 USER_AGENT = "job-insights-mcp/0.1 (public company research)"
 CACHE_TTL_SECONDS = 6 * 60 * 60
@@ -189,7 +192,7 @@ class BlindClient:
             if not location or redirect_count == MAX_REDIRECTS:
                 raise BlindUnavailable("Blind redirect limit exceeded or location was missing.")
             redirect_url = urljoin(request_url, location)
-            if is_auth_redirect(redirect_url):
+            if classify_auth_response(response.status_code, location=redirect_url, policy=BLIND_BROWSER_POLICY) == "sign_in":
                 raise BlindAuthenticationRequired("Blind requires sign-in for this page.")
             parsed_redirect = urlparse(redirect_url)
             if parsed_redirect.scheme != "https" or parsed_redirect.netloc != "www.teamblind.com":
@@ -201,7 +204,7 @@ class BlindClient:
                 raise BlindBlocked("Blind robots.txt disallows the redirect destination; request refused.")
             request_url = redirect_url
         assert response is not None
-        if response.status_code == 401 and access_page_kind(response.text) != "challenge":
+        if response.status_code == 401 and classify_auth_response(401, response.text, policy=BLIND_BROWSER_POLICY) == "sign_in":
             raise BlindAuthenticationRequired("Blind requires sign-in (HTTP 401).")
         if response.status_code in (401, 403, 429):
             raise BlindBlocked(f"{BLOCKED_MESSAGE} (HTTP {response.status_code})")
@@ -210,7 +213,7 @@ class BlindClient:
         if len(response.content) > MAX_HTML_BYTES:
             raise BlindUnavailable("Blind response exceeded the 2 MB safety limit.")
         body = response.text
-        kind = access_page_kind(body)
+        kind = classify_auth_response(200, body, policy=BLIND_BROWSER_POLICY)
         if kind == "sign_in":
             raise BlindAuthenticationRequired("Blind requires sign-in for this page.")
         if kind == "challenge":
@@ -247,7 +250,7 @@ class BlindClient:
         try:
             body = self._request(url)
             # Old caches may contain a sign-in interstitial; never parse it as evidence.
-            kind = access_page_kind(body)
+            kind = classify_auth_response(200, body, policy=BLIND_BROWSER_POLICY)
             if kind == "sign_in":
                 raise BlindAuthenticationRequired("Blind requires sign-in for this page.")
             if kind == "challenge":
@@ -255,7 +258,7 @@ class BlindClient:
             return body
         except BlindAuthenticationRequired as exc:
             try:
-                return read_authenticated(url)
+                return read_authenticated(url, BLIND_BROWSER_POLICY)
             except BrowserAuthError as error:
                 raise BlindAuthenticationRequired(str(error)) from exc
 
@@ -327,7 +330,7 @@ class BlindClient:
             raise BlindError("Only Blind public /post/ URLs are accepted.")
         html = self._get_allowed(url)
         soup = BeautifulSoup(html, "html.parser")
-        if access_page_kind(html):
+        if access_page_kind(html, BLIND_BROWSER_POLICY):
             raise BlindBlocked("Blind returned a sign-in or access check for this post.")
         title_node = soup.find("h1")
         if title_node is None:

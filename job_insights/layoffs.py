@@ -10,7 +10,7 @@ from client.edgar_client import EDGAR_COVERAGE, EDGAR_URL, edgar_filings
 from client.layoff_http import LayoffHTTP, SourceAccessError
 from client.layoff_trackers import TRACKERS
 from client.sec_access import sec_fetch
-from client.warn_client import WARN_URL, warn_notices
+from client.warn_client import WARN_BROWSER_POLICY, WARN_URL, warn_notices
 
 logger = logging.getLogger(__name__)
 
@@ -26,7 +26,7 @@ class LayoffResearch:
         sources = [
             (
                 "WARN", WARN_URL, partial(warn_notices, exact_employer=warn_exact_employer),
-                "Indiana state notices", self._http.fetch,
+                "Indiana state notices", partial(self._http.fetch, browser_policy=WARN_BROWSER_POLICY),
             ),
             ("SEC EDGAR", EDGAR_URL, edgar_filings, EDGAR_COVERAGE, None),
         ]

@@ -77,8 +77,11 @@ should stay thin and should not contain source-specific business logic.
 
 ## Human authentication handoff
 
-`client/browser_auth.py` is the shared browser boundary for eligible Blind and
-MyVisaJobs pages. The source client first verifies its normal permission and
+`client/browser_auth.py` is the shared, provider-neutral browser boundary for eligible HTML
+research sources. A source adapter registers a trusted `BrowserAuthPolicy`
+with its display name, exact HTTPS host, allowed path pattern, and optional
+login-heading aliases. Current adapters are Blind, MyVisaJobs and Indiana WARN.
+The source client first verifies its normal permission and
 robots policy, then distinguishes genuine authentication requirements from
 generic denial, rate limiting, and access challenges. Only the former can
 request the opt-in browser handoff. The MCP adapter invokes the same library
@@ -97,3 +100,31 @@ their own confirmation. The scope closes the browser on exit. There is no
 credential collection, cookie export, private-feed access, automatic challenge
 handling, or use of browser fallback to override robots/permission checks.
 Headless Docker and unsupported sources retain manual fallback links.
+
+### Register another HTML source
+
+Add a policy in the source adapter (never accept the policy from a tool argument
+or model response). For sources using the shared bounded HTTP transport:
+
+```python
+from client.browser_auth import BrowserAuthPolicy
+from client.layoff_http import LayoffHTTP
+
+REPORT_POLICY = BrowserAuthPolicy(
+    "Example Research", "research.example.test", r"/reports/[a-z-]+",
+)
+http = LayoffHTTP()
+html = http.fetch(
+    "https://research.example.test/reports/acme",
+    browser_policy=REPORT_POLICY,
+)
+```
+
+The adapter must separately verify provider permission. The HTTP transport
+verifies robots rules first and classifies explicit sign-in requirements using
+the shared classifier. It releases its cache lock before prompting the human,
+then returns the confirmed HTML to the existing parser without caching it.
+Specialized clients can use `classify_auth_response` and `read_authenticated`
+after their own permission/robots checks. All MCP tools enter the same lifecycle
+scope. API requests using headers must not opt into browser authentication,
+and manual-only sources remain manual unless their access policies are reviewed.

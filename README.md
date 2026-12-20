@@ -182,7 +182,8 @@ MyVisaJobs public employer filing search, Indiana WARN notices, and recent SEC
 EDGAR restructuring filings. The server never enters credentials or uses Blind's
 `/search/` endpoint. Fetching Blind evidence requires operator permission
 from Teamblind. An opt-in native Chromium handoff supports genuine sign-in
-requirements for permitted Blind and MyVisaJobs research pages. `culture_reviews` provides manual review sources by default.
+requirements across registered, permitted HTML research sources (currently Blind,
+MyVisaJobs and Indiana WARN). `culture_reviews` provides manual review sources by default.
 Levels.fyi is a separate MCP server that can be registered alongside this one.
 
 **Install metadata:** The release uses the GHCR image
@@ -431,13 +432,14 @@ Prior art worth reading before you extend this:
 ## Human-assisted authentication (local desktop)
 
 For a genuine sign-in interstitial, HTTP 401, or explicit sign-in/SSO redirect
-on a permitted Blind or MyVisaJobs research page, the MCP server can pause its
-tool call and ask the operator to authenticate in a real, headed Chromium
+on any permitted HTML research source registered with the shared browser-authentication
+policy, the MCP server can pause its tool call and ask the operator to authenticate in a real, headed Chromium
 browser. This is opt-in; sign-in alone does not grant permission for automated
 collection. Set the following only when you have permission to collect the
 requested evidence from the provider:
 
-- `JOB_INSIGHTS_BROWSER_AUTH=1` enables the human handoff for the supported sources.
+- `JOB_INSIGHTS_BROWSER_AUTH=1` enables the provider-neutral human handoff for all
+  registered sources (currently Blind, MyVisaJobs and Indiana WARN).
 - `JOB_INSIGHTS_BLIND_PERMISSION=1` is still required for **all** Blind access.
 
 Use a native local checkout on the machine where you can see a graphical
@@ -483,7 +485,8 @@ denials/unavailable policy, or arbitrary redirects. No private Blind feed,
 `/search/`, or browser-only culture-source scraping is enabled. Sources like
 Glassdoor, Fishbowl, Comparably, Indeed and Reddit remain manual links under
 their existing access policies. SEC EDGAR and Crunchbase retain their official
-API authentication mechanisms.
+API authentication mechanisms. New eligible HTML source adapters can register a
+`BrowserAuthPolicy` without modifying the browser engine; see [DESIGN.md](DESIGN.md#human-authentication-handoff).
 
 ## Development setup
 
