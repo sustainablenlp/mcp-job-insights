@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import asyncio
+import threading
 from typing import Any
 
 from mcp.server.fastmcp import FastMCP
+
+from client.browser_auth import browser_auth_scope
 
 from job_insights import JobInsightsAPI
 from job_insights.api import DEFAULT_POSTS_PER_AREA
@@ -14,6 +18,25 @@ DEFAULT_POST_LIMIT = 10
 
 mcp = FastMCP(SERVER_NAME)
 api = JobInsightsAPI()
+_research_lock = threading.Lock()
+
+
+def _browser_research(operation, cancelled, *args):
+    # Keep synchronous Playwright on one worker thread; never read MCP stdin.
+    # Serialize access to the shared source clients and local browser prompt.
+    with _research_lock, browser_auth_scope(cancelled):
+        if cancelled.is_set():
+            raise RuntimeError("MCP tool call cancelled.")
+        return operation(*args)
+
+
+async def _research(operation, *args):
+    cancelled = threading.Event()
+    try:
+        return await asyncio.to_thread(_browser_research, operation, cancelled, *args)
+    except asyncio.CancelledError:
+        cancelled.set()
+        raise
 
 
 @mcp.tool()
@@ -23,61 +46,61 @@ def get_company_topics(company: str) -> list[dict[str, str]]:
 
 
 @mcp.tool()
-def search_blind(
+async def search_blind(
     company: str, topic: str, limit: int = DEFAULT_POST_LIMIT
 ) -> list[dict[str, Any]]:
-    """Search one public topic page locally for one company; never calls Blind /search/."""
-    return api.search_blind(company, topic, limit)
+    """Search one public topic page; permitted sign-in can use local human handoff. Never calls Blind /search/."""
+    return await _research(api.search_blind, company, topic, limit)
 
 
 @mcp.tool()
-def read_blind_post(url: str) -> dict[str, str]:
-    """Read one public post and its available comments, capped at about 6,000 characters."""
-    return api.read_blind_post(url)
+async def read_blind_post(url: str) -> dict[str, str]:
+    """Read one public post and comments (about 6,000 chars); permitted sign-in can use local human handoff."""
+    return await _research(api.read_blind_post, url)
 
 
 @mcp.tool()
-def research_company(
+async def research_company(
     company: str,
     question: str,
     max_posts: int = DEFAULT_POST_LIMIT,
 ) -> dict[str, Any]:
     """Return topic-matched Blind evidence for a natural-language question, not a verdict."""
-    return api.research_company(company, question, max_posts)
+    return await _research(api.research_company, company, question, max_posts)
 
 
 @mcp.tool()
-def deep_dive_company(
+async def deep_dive_company(
     company: str,
     areas: list[str] | None = None,
     max_posts_per_area: int = DEFAULT_POSTS_PER_AREA,
 ) -> dict[str, Any]:
     """Return public Blind evidence grouped by requested checklist areas (all 10 by default)."""
-    return api.deep_dive_company(company, areas, max_posts_per_area)
+    return await _research(api.deep_dive_company, company, areas, max_posts_per_area)
 
 
 @mcp.tool()
-def culture_reviews(
+async def culture_reviews(
     company: str, max_posts_per_area: int = DEFAULT_POSTS_PER_AREA
 ) -> dict[str, Any]:
     """Find culture, work-life balance, benefits and red flags with source access status."""
-    return api.culture_reviews(company, max_posts_per_area)
+    return await _research(api.culture_reviews, company, max_posts_per_area)
 
 
 @mcp.tool()
-def visa_sponsorship(
+async def visa_sponsorship(
     company: str, employer_profile_url: str | None = None
 ) -> dict[str, Any]:
     """Return H-1B/green-card filings. To select a candidate, pass its source URL."""
-    return api.visa_sponsorship(company, employer_profile_url)
+    return await _research(api.visa_sponsorship, company, employer_profile_url)
 
 
 @mcp.tool()
-def green_card_sponsorship(
+async def green_card_sponsorship(
     company: str, employer_profile_url: str | None = None
 ) -> dict[str, Any]:
     """Return green-card labor certifications. Select a candidate by its source URL."""
-    return api.green_card_sponsorship(company, employer_profile_url)
+    return await _research(api.green_card_sponsorship, company, employer_profile_url)
 
 
 @mcp.tool()

@@ -179,9 +179,10 @@ evidence for the agent to synthesize.
 
 The implemented sources are Blind's public company topic and post pages and
 MyVisaJobs public employer filing search, Indiana WARN notices, and recent SEC
-EDGAR restructuring filings. The server does not log in or use Blind's
+EDGAR restructuring filings. The server never enters credentials or uses Blind's
 `/search/` endpoint. Fetching Blind evidence requires operator permission
-from Teamblind. `culture_reviews` provides manual review sources by default.
+from Teamblind. An opt-in native Chromium handoff supports genuine sign-in
+requirements for permitted Blind and MyVisaJobs research pages. `culture_reviews` provides manual review sources by default.
 Levels.fyi is a separate MCP server that can be registered alongside this one.
 
 **Install metadata:** The release uses the GHCR image
@@ -398,8 +399,10 @@ This applies to `search_blind`, `read_blind_post`, `research_company`,
   locally, in our code. `/company/` pages are not disallowed.
 - **Honest User-Agent** (`job-insights-mcp/0.1`), **1.5s between requests**,
   **6h disk cache** (`.cache/`, repeat questions cost zero requests).
-- **No login, no cookies, no private channels.** Those are gated to verified
-  employees of that company.
+- **Human-assisted sign-in only.** With explicit operator opt-in and source permission,
+  a temporary local Chromium context can be used for a sign-in-required public
+  research page; no credential entry by the server, cookie export, persistent
+  browser profile, or authenticated page cache. Private feeds/channels remain out of scope.
 - **Fails loudly.** Blind began returning 403 to automated requests around
   September 2026 (reported by payband-mcp, formerly blind-mcp). If that
   happens, the tools return a `BlindBlocked` error explaining it — never an
@@ -409,8 +412,8 @@ This applies to `search_blind`, `read_blind_post`, `research_company`,
   Terms of Use prohibit crawling / scraping / data mining without explicit
   permission from Teamblind. If Blind asks us to stop, we stop.
 
-The same rules apply to every source added in M2–M4: public pages or
-official APIs only, honest identification, cache + spacing, fail closed when
+The same rules apply to every source added in M2–M4: permitted research pages or
+official APIs only, honest identification, public cache + spacing, fail closed when
 robots permission cannot be verified, report blocks clearly, and do not evade
 access controls. payband-mcp's stance is the model here — it refused to spoof a
 browser UA to beat Blind's WAF and pivoted to job-board APIs instead.
@@ -422,8 +425,65 @@ Prior art worth reading before you extend this:
 - **teamblind-mcp** (`usrivastava92/teamblind-mcp`) — the other honest route:
   a Playwright browser where *you* log in yourself, and the server reuses
   your session to read your feed and private channels. It warns that
-  TeamBlind's ToS may prohibit browser automation. That is the route to take
-  if you want your own feed / private channels; it is not built here.
+  TeamBlind's ToS may prohibit browser automation. Our handoff is limited to
+  permitted research pages; personal feeds and private channels remain manual.
+
+## Human-assisted authentication (local desktop)
+
+For a genuine sign-in interstitial, HTTP 401, or explicit sign-in/SSO redirect
+on a permitted Blind or MyVisaJobs research page, the MCP server can pause its
+tool call and ask the operator to authenticate in a real, headed Chromium
+browser. This is opt-in; sign-in alone does not grant permission for automated
+collection. Set the following only when you have permission to collect the
+requested evidence from the provider:
+
+- `JOB_INSIGHTS_BROWSER_AUTH=1` enables the human handoff for the supported sources.
+- `JOB_INSIGHTS_BLIND_PERMISSION=1` is still required for **all** Blind access.
+
+Use a native local checkout on the machine where you can see a graphical
+browser (not the default headless Docker image or a remote MCP host). For
+Codex, for example:
+
+```toml
+[mcp_servers.job-insights]
+command = "make"
+args = ["--no-print-directory", "-C", "/absolute/path/to/mcp-job-insights", "run"]
+env = { JOB_INSIGHTS_BROWSER_AUTH = "1", JOB_INSIGHTS_BLIND_PERMISSION = "1" }
+tool_timeout_sec = 300
+```
+
+Restart the MCP server after changing its environment. With this Make launch,
+Chromium is installed automatically as a prerequisite of `run` when browser
+auth is enabled; installation output goes to stderr, leaving stdio for MCP.
+If using an installed `job-insights` command instead, run
+`make install-browser` from the checkout once with the same OS account.
+
+1. Ask the agent to run its normal company research tool. Public results still
+   use the ordinary HTTP client, cache, and robots policy.
+2. When sign-in is actually required, a Chromium research window and a separate
+   **Job Insights — human sign-in** control window open. Sign in yourself in the
+   research window, including any SSO/MFA. Return to the exact requested
+   research page shown in the control window.
+3. Select **Continue** in the control window. The server takes the research
+   context offline and reads the already-rendered permitted page, without a
+   reload; the normal provider parser returns evidence to the original MCP
+   tool call. Select **Cancel** or close either window to stop; a failed or
+   cancelled handoff is not retried within that tool call.
+4. If later topics in the same call need sign-in, the temporary provider browser
+   context retains the login, but you must confirm each requested page again.
+   The handoff has a 120-second total deadline per tool call. Browser contexts
+   close when the call completes or fails; a new tool call may require login.
+
+No password, MFA code, cookie, storage export, browser profile or authenticated
+HTML is saved or returned to the MCP client. Parsed source evidence is returned
+to your agent, so only proceed if you are authorized to share it with that
+agent. Offline handoff is a browser-level restriction, not an OS network sandbox.
+The feature does **not** run on generic HTTP 403/429, challenges, robots
+denials/unavailable policy, or arbitrary redirects. No private Blind feed,
+`/search/`, or browser-only culture-source scraping is enabled. Sources like
+Glassdoor, Fishbowl, Comparably, Indeed and Reddit remain manual links under
+their existing access policies. SEC EDGAR and Crunchbase retain their official
+API authentication mechanisms.
 
 ## Development setup
 
@@ -444,7 +504,8 @@ its six-hour response cache under `~/.cache/job-insights` by default. Set
 | `make venv` | Create or validate the Python 3.12 virtual environment. |
 | `make resolve-requirements` | Sync the committed `requirements.txt` into the environment with uv. `make setup`, `make install`, and `make update-requirements` also sync it. |
 | `make` or `make tests` | Sync dependencies and run the offline unit and MCP stdio integration suites. `make test` is an alias. |
-| `make run` | Sync dependencies and start the local MCP server over stdio. |
+| `make run` | Sync dependencies and start the local MCP server over stdio; with `JOB_INSIGHTS_BROWSER_AUTH=1`, provision Chromium first. |
+| `make install-browser` | Provision Chromium for opt-in local authentication. |
 | `make unit` / `make integration` | Run `tests/unit/` or `tests/integration/` separately. |
 | `make e2e` | Run the smoke test against public Blind pages with Teamblind permission and `JOB_INSIGHTS_BLIND_PERMISSION=1`. |
 | `make resolve` / `make update` | Resolve from `pyproject.toml` and refresh the lock and export. `update` upgrades within the declared constraints and syncs the environment. |
@@ -623,9 +684,9 @@ conclusions about ownership or funding stage.
 When providers resolve different names, the tool keeps each profile and sets
 `identity_conflict` to true. The overall company type remains `unknown`.
 
-Signed-in Blind automation remains deferred under the repository access policy.
-To read a private channel or a personal feed, sign in and browse directly
-through Blind in your browser.
+See [human-assisted authentication](#human-assisted-authentication-local-desktop)
+for permitted public research pages. To read a private channel or a personal feed,
+sign in and browse directly through Blind in your browser.
 
 ## What to build next
 

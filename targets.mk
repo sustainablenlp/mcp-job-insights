@@ -1,4 +1,4 @@
-.PHONY: all help venv venv-bootstrap resolve-requirements update-requirements setup resolve requirements update release install installation unit integration tests test run e2e instructions
+.PHONY: all help venv venv-bootstrap resolve-requirements update-requirements setup resolve requirements update release install installation unit integration tests test run e2e instructions install-browser
 
 all: tests ## Run the offline test suites by default
 
@@ -50,7 +50,10 @@ tests: unit integration ## Run unit and integration tests (no live Blind request
 
 test: tests ## Alias for tests
 
-run: resolve-requirements ## Start the MCP server over stdio
+install-browser: resolve-requirements ## Install Chromium for optional local authentication
+	@"$(VENV_PYTHON)" -m playwright install chromium >&2
+
+run: $(if $(filter 1,$(JOB_INSIGHTS_BROWSER_AUTH)),install-browser,resolve-requirements) ## Start the MCP server over stdio
 	@"$(VENV_PYTHON)" -m server.server
 
 e2e: resolve-requirements ## Run live end-to-end checks against public Blind pages

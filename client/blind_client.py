@@ -10,11 +10,15 @@ import tempfile
 import time
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from urllib.parse import quote, urljoin, urlparse
+from urllib.parse import quote, unquote, urljoin, urlparse, urlsplit
 from urllib.robotparser import RobotFileParser
 
 import httpx
 from bs4 import BeautifulSoup
+
+from client.browser_auth import (
+    BrowserAuthError, access_page_kind, is_auth_redirect, read_authenticated,
+)
 
 BASE_URL = "https://www.teamblind.com"
 BLIND_PERMISSION_ENV = "JOB_INSIGHTS_BLIND_PERMISSION"
@@ -87,6 +91,10 @@ class BlindPermissionRequired(BlindError):
 
 class BlindBlocked(BlindError):
     """Blind denied the request or robots.txt disallowed it."""
+
+
+class BlindAuthenticationRequired(BlindBlocked):
+    """A genuine sign-in barrier, eligible for the opt-in human handoff."""
 
 
 class BlindUnavailable(BlindError):
@@ -181,8 +189,10 @@ class BlindClient:
             if not location or redirect_count == MAX_REDIRECTS:
                 raise BlindUnavailable("Blind redirect limit exceeded or location was missing.")
             redirect_url = urljoin(request_url, location)
+            if is_auth_redirect(redirect_url):
+                raise BlindAuthenticationRequired("Blind requires sign-in for this page.")
             parsed_redirect = urlparse(redirect_url)
-            if parsed_redirect.scheme != "https" or parsed_redirect.hostname != "www.teamblind.com":
+            if parsed_redirect.scheme != "https" or parsed_redirect.netloc != "www.teamblind.com":
                 raise BlindBlocked("Blind redirected outside its public HTTPS host; request refused.")
             if parsed_redirect.path.startswith("/search/"):
                 raise BlindBlocked("Blind redirected to a disallowed /search/ route; request refused.")
@@ -191,6 +201,8 @@ class BlindClient:
                 raise BlindBlocked("Blind robots.txt disallows the redirect destination; request refused.")
             request_url = redirect_url
         assert response is not None
+        if response.status_code == 401 and access_page_kind(response.text) != "challenge":
+            raise BlindAuthenticationRequired("Blind requires sign-in (HTTP 401).")
         if response.status_code in (401, 403, 429):
             raise BlindBlocked(f"{BLOCKED_MESSAGE} (HTTP {response.status_code})")
         if response.status_code >= 400:
@@ -198,6 +210,11 @@ class BlindClient:
         if len(response.content) > MAX_HTML_BYTES:
             raise BlindUnavailable("Blind response exceeded the 2 MB safety limit.")
         body = response.text
+        kind = access_page_kind(body)
+        if kind == "sign_in":
+            raise BlindAuthenticationRequired("Blind requires sign-in for this page.")
+        if kind == "challenge":
+            raise BlindBlocked(BLOCKED_MESSAGE)
         self._write_cache(url, body)
         return body
 
@@ -209,6 +226,8 @@ class BlindClient:
             body = self._request(robots_url)
         except BlindError as exc:
             raise BlindUnavailable(f"Could not verify Blind robots.txt; refusing access: {exc}") from exc
+        if body.lstrip().startswith("<") or not re.search(r"^\s*User-agent\s*:", body, re.I | re.M):
+            raise BlindUnavailable("Could not verify Blind robots.txt; refusing access.")
         parser = RobotFileParser(robots_url)
         parser.parse(body.splitlines())
         self._robots = parser
@@ -218,14 +237,27 @@ class BlindClient:
         if not blind_requests_enabled():
             raise BlindPermissionRequired(PERMISSION_MESSAGE)
         parsed = urlparse(url)
-        if parsed.scheme != "https" or parsed.hostname != "www.teamblind.com":
+        if parsed.scheme != "https" or parsed.netloc != "www.teamblind.com":
             raise BlindError("Only https://www.teamblind.com URLs are accepted.")
         if parsed.path.startswith("/search/"):
             raise BlindBlocked("Blind /search/ is disallowed; this server never fetches it.")
         robots = self._load_robots()
         if not robots.can_fetch(USER_AGENT, url):
             raise BlindBlocked(f"Blind robots.txt disallows {parsed.path}; request refused.")
-        return self._request(url)
+        try:
+            body = self._request(url)
+            # Old caches may contain a sign-in interstitial; never parse it as evidence.
+            kind = access_page_kind(body)
+            if kind == "sign_in":
+                raise BlindAuthenticationRequired("Blind requires sign-in for this page.")
+            if kind == "challenge":
+                raise BlindBlocked(BLOCKED_MESSAGE)
+            return body
+        except BlindAuthenticationRequired as exc:
+            try:
+                return read_authenticated(url)
+            except BrowserAuthError as error:
+                raise BlindAuthenticationRequired(str(error)) from exc
 
     @staticmethod
     def _company_slug(company: str) -> str:
@@ -288,8 +320,15 @@ class BlindClient:
 
     def read_blind_post(self, url: str) -> dict[str, str]:
         """Return public post text and comments, capped to a bounded length."""
+        raw_path = urlsplit(url).path
+        match = re.fullmatch(r"/post/([^/]+)/?", raw_path)
+        slug = unquote(match.group(1)) if match else ""
+        if not slug or slug in {".", ".."} or any(c in slug for c in "/\\%;?#"):
+            raise BlindError("Only Blind public /post/ URLs are accepted.")
         html = self._get_allowed(url)
         soup = BeautifulSoup(html, "html.parser")
+        if access_page_kind(html):
+            raise BlindBlocked("Blind returned a sign-in or access check for this post.")
         title_node = soup.find("h1")
         if title_node is None:
             raise BlindUnavailable("No public post article was found at this URL.")

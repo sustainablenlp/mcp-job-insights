@@ -73,3 +73,27 @@ Private Blind feed and channel access remains a manual browser operation.
 Add future sources as separate clients and library services. Keep source
 selection and research orchestration in the library layer; MCP wrappers
 should stay thin and should not contain source-specific business logic.
+
+
+## Human authentication handoff
+
+`client/browser_auth.py` is the shared browser boundary for eligible Blind and
+MyVisaJobs pages. The source client first verifies its normal permission and
+robots policy, then distinguishes genuine authentication requirements from
+generic denial, rate limiting, and access challenges. Only the former can
+request the opt-in browser handoff. The MCP adapter invokes the same library
+operation in a serialized worker thread under `browser_auth_scope()`, keeping
+the synchronous Playwright lifecycle off the MCP event loop and preserving
+stdio for protocol messages. Python callers may explicitly use that same scope.
+
+Each tool-call scope owns a temporary headed Chromium instance and isolated
+provider contexts. A separate control window prompts the operator to sign in
+in the research window and confirm Continue or Cancel, with a bounded deadline.
+After Continue the provider context goes offline, other pages close, and the
+requested HTTPS destination must match. Only then is bounded markup supplied
+to the established source parser, without caching authenticated HTML. Further
+eligible pages within that scope can reuse the in-memory login but require
+their own confirmation. The scope closes the browser on exit. There is no
+credential collection, cookie export, private-feed access, automatic challenge
+handling, or use of browser fallback to override robots/permission checks.
+Headless Docker and unsupported sources retain manual fallback links.

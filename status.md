@@ -2,6 +2,8 @@
 
 ## Current state
 
+- Added opt-in, local Chromium human-authentication handoff for permission-checked Blind and MyVisaJobs sign-in barriers. Browser control prompts keep MCP stdio intact; no credential handling, persistent login or authenticated caching. Provider access blocks remain fail-closed. Real sign-in needs operator validation on a local graphical desktop.
+
 - Fixed the company profile and MyVisaJobs review findings. Cross-provider name conflicts suppress the overall type, and sign-in pages report blocked rather than unavailable.
 
 - Added `company_profile` with SEC listing evidence and explicitly opted-in Crunchbase API access. Private Blind browsing remains manual under the repository's access rules.

@@ -1,11 +1,11 @@
 # Repository guidance
 
 - Keep the MCP server focused on public, permitted company pages and official APIs.
-- Do not fetch Blind `/search/` routes, use login cookies, impersonate a browser, or bypass access controls.
+- Do not fetch Blind `/search/` routes, private feeds/channels, export login cookies or impersonate a browser in HTTP requests, or bypass access controls. Opt-in human-assisted sign-in in a temporary Chromium context is allowed only for permitted research pages with a genuine sign-in requirement; no automated credential handling, persistent profile, or authenticated HTML caching.
 - Fetch and honor `robots.txt`; fail closed if permission cannot be determined.
 - When matching robots rules, normalize percent escapes for unreserved characters on both sides. Keep reserved escapes encoded so they cannot become path separators or rule syntax.
 - Identify requests honestly, space uncached requests, cache responses for six hours, and report access blocks clearly.
-- Report a successful empty search only when the response contains a recognized results layout or empty state. Classify sign-in interstitials as blocked and unrecognized layouts as unavailable.
+- Report a successful empty search only when the response contains a recognized results layout or empty state. Classify sign-in interstitials as authentication-required (blocked if the human handoff does not complete) and unrecognized layouts as unavailable.
 - Keep evidence and source URLs in results. Anonymous posts are self-selected and should not be presented as representative facts.
 - Keep company classifications tied to the resolved legal entity. A ticker and a company name can share the same text, so do not summarize classifications across providers when the resolved identities differ.
 - When a lookup returns ambiguous matches, provide a selector that can resolve every listed candidate, including published employer names without a legal suffix.
