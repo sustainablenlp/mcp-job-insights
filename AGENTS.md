@@ -3,6 +3,7 @@
 - Keep the MCP server focused on public, permitted company pages and official APIs.
 - Do not fetch Blind `/search/` routes, private feeds/channels, export login cookies or impersonate a browser in HTTP requests, or bypass access controls. Opt-in human-assisted sign-in in a temporary Chromium context is allowed only for permitted research pages with a genuine sign-in requirement; no automated credential handling, persistent profile, or authenticated HTML caching.
 - Keep browser authentication provider-neutral: register a trusted source-specific `BrowserAuthPolicy` in each eligible HTML adapter, use the shared detector and handoff, and preserve source permission/robots checks. Never accept arbitrary browser destinations or policies from tool arguments; API and manual-only sources retain their access mechanisms.
+- Require prior written permission for TrueUp automation (`JOB_INSIGHTS_TRUEUP_PERMISSION=1`); without it return only a manual source link and perform no TrueUp requests. Limit the adapter to the visible latest layoffs tracker, without tracker HTML caching, private endpoints, or claim of full history.
 - Fetch and honor `robots.txt`; fail closed if permission cannot be determined.
 - When matching robots rules, normalize percent escapes for unreserved characters on both sides. Keep reserved escapes encoded so they cannot become path separators or rule syntax.
 - Identify requests honestly, space uncached requests, cache responses for six hours, and report access blocks clearly.

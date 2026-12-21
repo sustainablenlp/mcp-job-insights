@@ -105,7 +105,7 @@ async def green_card_sponsorship(
 
 @mcp.tool()
 async def layoff_history(company: str, warn_exact_employer: bool = False) -> dict[str, Any]:
-    """Find dated layoff evidence. Use exact WARN matching to select a published employer."""
+    """Find WARN, SEC and permission-gated TrueUp layoff evidence. Use exact WARN matching to select a published employer."""
     return await _research(api.layoff_history, company, warn_exact_employer=warn_exact_employer)
 
 

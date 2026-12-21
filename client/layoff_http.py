@@ -55,11 +55,12 @@ class LayoffHTTP:
 
     def fetch(
         self, url: str, user_agent: str = USER_AGENT, *, headers: Mapping[str, str] | None = None,
-        browser_policy: BrowserAuthPolicy | None = None,
+        browser_policy: BrowserAuthPolicy | None = None, cache_response: bool = True,
     ) -> str:
         """Fetch an allowed URL, optionally handing off a registered HTML sign-in.
 
-        API request headers and browser policies cannot be combined.
+        API request headers and browser policies cannot be combined. A source
+        can disable response caching while still caching its robots policy.
         """
         if browser_policy is not None:
             if headers is not None:
@@ -83,7 +84,8 @@ class LayoffHTTP:
             if not allowed:
                 raise SourceAccessError("robots.txt disallows automated access to this page.")
             try:
-                return self._read(url, user_agent, headers, browser_policy=browser_policy)
+                return self._read(url, user_agent, headers, browser_policy=browser_policy,
+                                  cache_response=cache_response)
             except SourceAuthenticationRequired:
                 if browser_policy is None:
                     raise
@@ -96,7 +98,7 @@ class LayoffHTTP:
 
     def _read(
         self, url: str, user_agent: str, headers: Mapping[str, str] | None = None, *,
-        browser_policy: BrowserAuthPolicy | None = None,
+        browser_policy: BrowserAuthPolicy | None = None, cache_response: bool = True,
     ) -> str:
         request_headers = {
             name: value for name, value in (headers or {}).items()
@@ -108,7 +110,7 @@ class LayoffHTTP:
         ).hexdigest()
         cache_key = (url, header_digest)
         now = time.monotonic()
-        cached = self._cache.get(cache_key)
+        cached = self._cache.get(cache_key) if cache_response else None
         if cached and now - cached[0] < CACHE_TTL_SECONDS:
             self._cache.move_to_end(cache_key)
             if browser_policy is not None:
@@ -147,10 +149,11 @@ class LayoffHTTP:
             raise SourceAccessError(f"Could not read source on {host}.") from None
         finally:
             self._last_request[host] = time.monotonic()
-        self._cache[cache_key] = (time.monotonic(), content)
-        self._cache.move_to_end(cache_key)
-        if len(self._cache) > MAX_CACHE_ENTRIES:
-            self._cache.popitem(last=False)
+        if cache_response:
+            self._cache[cache_key] = (time.monotonic(), content)
+            self._cache.move_to_end(cache_key)
+            if len(self._cache) > MAX_CACHE_ENTRIES:
+                self._cache.popitem(last=False)
         return content
 
 

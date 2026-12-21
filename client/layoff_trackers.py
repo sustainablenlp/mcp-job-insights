@@ -7,10 +7,4 @@ TRACKERS = (
         "The public tracker uses an embedded table and its press page does not "
         "document a public data API.",
     ),
-    (
-        "TrueUp",
-        "https://www.trueup.io/layoffs",
-        "TrueUp's terms restrict automated access without prior written consent "
-        "(https://w.trueup.io/terms, section 10).",
-    ),
 )

@@ -10,6 +10,9 @@ from client.edgar_client import EDGAR_COVERAGE, EDGAR_URL, edgar_filings
 from client.layoff_http import LayoffHTTP, SourceAccessError
 from client.layoff_trackers import TRACKERS
 from client.sec_access import sec_fetch
+from client.trueup_client import (
+    TRUEUP_COVERAGE, TRUEUP_PERMISSION_NOTE, TRUEUP_URL, trueup_layoffs, trueup_permitted,
+)
 from client.warn_client import WARN_BROWSER_POLICY, WARN_URL, warn_notices
 
 logger = logging.getLogger(__name__)
@@ -30,6 +33,9 @@ class LayoffResearch:
             ),
             ("SEC EDGAR", EDGAR_URL, edgar_filings, EDGAR_COVERAGE, None),
         ]
+        trueup_enabled = trueup_permitted()
+        if trueup_enabled:
+            sources.append(("TrueUp", TRUEUP_URL, trueup_layoffs, TRUEUP_COVERAGE, self._http))
         events: list[dict[str, Any]] = []
         statuses = []
         for name, url, reader, coverage, fetch in sources:
@@ -49,6 +55,11 @@ class LayoffResearch:
             }
             for name, url, note in TRACKERS
         )
+        if not trueup_enabled:
+            statuses.append({
+                "source": "TrueUp", "browser_fallback_url": TRUEUP_URL,
+                "coverage": TRUEUP_COVERAGE, "status": "browser_only", "note": TRUEUP_PERMISSION_NOTE,
+            })
         events.sort(key=lambda row: row["date"], reverse=True)
         return {
             "company": company,

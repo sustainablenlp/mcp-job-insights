@@ -179,11 +179,11 @@ evidence for the agent to synthesize.
 
 The implemented sources are Blind's public company topic and post pages and
 MyVisaJobs public employer filing search, Indiana WARN notices, and recent SEC
-EDGAR restructuring filings. The server never enters credentials or uses Blind's
+EDGAR restructuring filings, and opt-in TrueUp latest layoff reports. The server never enters credentials or uses Blind's
 `/search/` endpoint. Fetching Blind evidence requires operator permission
 from Teamblind. An opt-in native Chromium handoff supports genuine sign-in
 requirements across registered, permitted HTML research sources (currently Blind,
-MyVisaJobs and Indiana WARN). `culture_reviews` provides manual review sources by default.
+MyVisaJobs, Indiana WARN and TrueUp). `culture_reviews` provides manual review sources by default.
 Levels.fyi is a separate MCP server that can be registered alongside this one.
 
 **Install metadata:** The release uses the GHCR image
@@ -201,7 +201,7 @@ needed for local startup.
 | `deep_dive_company(company, areas, max_posts_per_area)` | Blind | **M0 implemented.** The full 10-area checklist in one call. Pass `areas` to run a subset. |
 | `visa_sponsorship(company)` | MyVisaJobs public employer search | **M2 implemented.** H-1B LCA and green-card LC filing counts with source links, limitations, and a browser fallback. |
 | `green_card_sponsorship(company)` | MyVisaJobs public employer search | **M2 implemented.** Employer labor certification filing evidence, with source links and a browser fallback. |
-| `layoff_history(company)` | Indiana WARN / SEC EDGAR, with tracker links | **M3 implemented with limited coverage.** Dated notice records and restructuring filing leads, with headcounts where reported. |
+| `layoff_history(company)` | Indiana WARN / SEC EDGAR / optional TrueUp, with tracker links | **M3 implemented with limited coverage.** Dated notice records, restructuring filing leads and recent tracker reports, with headcounts where reported. |
 | `culture_reviews(company, max_posts_per_area)` | Blind with permission, plus browser links | **M4 implemented.** Culture, work-life balance, benefits, and red flags with per-source access status. |
 
 Compensation also comes from a **separate, first-party MCP server**:
@@ -324,10 +324,23 @@ coverage and access status of each source.
   under the [SEC fair access policy](https://www.sec.gov/search-filings/edgar-search-assistance/accessing-edgar-data).
   The returned date is the filing date. Review the filing to confirm whether
   it concerns layoffs and whether it discloses a headcount.
-- [Layoffs.fyi](https://layoffs.fyi/) and [TrueUp](https://www.trueup.io/layoffs)
-  are browser links for supplementary context. Layoffs.fyi uses an embedded
-  tracker and its [press page](https://layoffs.fyi/press/) describes access to
-  full exports. [TrueUp's terms](https://w.trueup.io/terms) restrict automation.
+- [TrueUp](https://www.trueup.io/layoffs) supplies supplementary recent tech
+  layoff reports from its visible Latest layoffs section. By default it is
+  a manual browser link; [TrueUp's terms](https://trueup.io/terms) restrict
+  automated access and collection. **Only** with prior written authorization
+  covering automated collection and use of the evidence, set
+  `JOB_INSIGHTS_TRUEUP_PERMISSION=1` in the MCP server environment. Robots
+  policy must also allow the request. With browser authentication enabled,
+  genuine sign-in requirements use the same local human handoff as Blind.
+  Matching is by published company name (case/whitespace normalized);
+  dates are reported dates, not confirmed effective dates, and counts may be
+  undisclosed. Employee-reported entries are identified. Only recognized
+  visible dated entries are parsed; no full-history export, private/profile
+  access, pagination, or tracker HTML caching is performed. Unrecognized
+  layouts return unavailable; validate the parser on an authorized local session.
+- [Layoffs.fyi](https://layoffs.fyi/) is a manual browser link for supplementary
+  context. Its embedded tracker and [press page](https://layoffs.fyi/press/)
+  describe access to full exports.
 
 Use WARN and SEC filings as primary evidence where available. Avoid summing
 records across sources because a notice and a filing can describe the same action.
@@ -439,8 +452,10 @@ collection. Set the following only when you have permission to collect the
 requested evidence from the provider:
 
 - `JOB_INSIGHTS_BROWSER_AUTH=1` enables the provider-neutral human handoff for all
-  registered sources (currently Blind, MyVisaJobs and Indiana WARN).
+  registered sources (currently Blind, MyVisaJobs, Indiana WARN and TrueUp).
 - `JOB_INSIGHTS_BLIND_PERMISSION=1` is still required for **all** Blind access.
+- `JOB_INSIGHTS_TRUEUP_PERMISSION=1` is required for TrueUp requests; enable it only
+  with prior written TrueUp authorization covering collection/use of the evidence.
 
 Use a native local checkout on the machine where you can see a graphical
 browser (not the default headless Docker image or a remote MCP host). For
@@ -454,6 +469,8 @@ env = { JOB_INSIGHTS_BROWSER_AUTH = "1", JOB_INSIGHTS_BLIND_PERMISSION = "1" }
 tool_timeout_sec = 300
 ```
 
+Add `JOB_INSIGHTS_TRUEUP_PERMISSION = "1"` to the environment table only if
+you have the required TrueUp permission; then call `layoff_history(company)`.
 Restart the MCP server after changing its environment. With this Make launch,
 Chromium is installed automatically as a prerequisite of `run` when browser
 auth is enabled; installation output goes to stderr, leaving stdio for MCP.

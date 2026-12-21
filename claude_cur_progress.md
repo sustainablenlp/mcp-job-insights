@@ -64,3 +64,5 @@
 - `README.md` is currently modified before implementation; preserve its roadmap content when updating it.
 
 - Added a shared, opt-in Playwright authentication handoff for registered HTML sources (Blind, MyVisaJobs and Indiana WARN) with reusable provider policies and shared HTTP transport integration, preserving source permission and robots checks, prompt in an isolated browser window, offline same-page snapshot and normal source parsing. Each MCP research call owns its temporary browser; other access failures remain blocked. Updated Make launch prerequisites, lock/export and docs. Live desktop sign-in is pending operator validation.
+
+- Added a permission-gated TrueUp latest layoff tracker adapter to the existing shared browser handoff and `layoff_history`. Without written provider authorization and operator opt-in it remains a manual link. Synthetic tests cover report parsing, SSO/401/login barriers, access denials, and cancellation. Live page-layout/sign-in verification remains pending.

@@ -2,7 +2,7 @@
 
 ## Current state
 
-- Added opt-in, local Chromium human-authentication handoff for permission-checked HTML sources registered with a provider-neutral policy (Blind, MyVisaJobs and Indiana WARN). All MCP tools share the browser lifecycle; official APIs and manual-only links keep their existing access rules. Browser control prompts keep MCP stdio intact; no credential handling, persistent login or authenticated caching. Provider access blocks remain fail-closed. Real sign-in needs operator validation on a local graphical desktop.
+- Added opt-in, local Chromium human-authentication handoff for permission-checked HTML sources registered with a provider-neutral policy (Blind, MyVisaJobs, Indiana WARN and opt-in TrueUp). All MCP tools share the browser lifecycle; official APIs and manual-only links keep their existing access rules. Browser control prompts keep MCP stdio intact; no credential handling, persistent login or authenticated caching. Provider access blocks remain fail-closed. Real sign-in needs operator validation on a local graphical desktop.
 
 - Fixed the company profile and MyVisaJobs review findings. Cross-provider name conflicts suppress the overall type, and sign-in pages report blocked rather than unavailable.
 
@@ -64,6 +64,6 @@
 
 - Blind access is limited to public topic and post pages; `/search/`, authentication, and access-control workarounds are excluded.
 - Empty search results are reported as lack of matching public evidence, never as proof that a policy does not exist.
-- Automated WARN coverage covers Indiana. SEC requests require an operator contact email and a verifiable robots policy. TrueUp and Layoffs.fyi are supplementary browser sources.
+- Automated WARN coverage covers Indiana. SEC requests require an operator contact email and a verifiable robots policy. TrueUp is an optional latest-report source with written permission and a verifiable robots policy; otherwise it and Layoffs.fyi are supplementary browser links. Live TrueUp layout/sign-in validation is pending.
 - The current library API is `job_insights.JobInsightsAPI`; the MCP transport delegates to it. Source clients are in `client/`; adapter and Registry manifest are in `server/`.
 - The canonical repository and MCP Registry namespace use the `sustainablenlp` organization.

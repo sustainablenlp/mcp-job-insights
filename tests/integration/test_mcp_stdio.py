@@ -45,6 +45,7 @@ def test_stdio_lists_tools_and_calls_local_topic_api() -> None:
         environment = os.environ.copy()
         environment["JOB_INSIGHTS_CACHE_DIR"] = cache_dir
         environment["JOB_INSIGHTS_BLIND_PERMISSION"] = "0"
+        environment["JOB_INSIGHTS_TRUEUP_PERMISSION"] = "0"
         environment.pop("JOB_INSIGHTS_SEC_CONTACT_EMAIL", None)
         parameters = StdioServerParameters(
             command=sys.executable,

@@ -49,8 +49,14 @@ result row and is never fetched by the tool.
 M3 adds `JobInsightsAPI.layoff_history`. `LayoffResearch` combines independent
 source results and reports coverage and access for each provider. Clients
 under `client/` read Indiana WARN and SEC EDGAR through a shared robots-aware
-HTTP client with a six-hour cache. The two community trackers are browser
-references. The MCP tool delegates to the same library API.
+HTTP client with a six-hour cache. The TrueUp adapter is a supplementary
+source for latest visible dated tracker entries only, gated by prior written
+permission via `JOB_INSIGHTS_TRUEUP_PERMISSION=1`. It uses the same transport
+and registered browser policy, but disables tracker response caching even
+for public HTML. Its parser uses the published update date to resolve
+weekday/month/day headings, matches the published company name, and reports
+counts only where present. Unknown layouts are unavailable. Without permission
+TrueUp is a browser reference; Layoffs.fyi remains a browser reference. The MCP tool delegates to the same library API.
 The HTTP client matches robots groups against its exact product token before
 using the wildcard group. WARN matching keeps different legal suffixes distinct.
 
@@ -80,7 +86,7 @@ should stay thin and should not contain source-specific business logic.
 `client/browser_auth.py` is the shared, provider-neutral browser boundary for eligible HTML
 research sources. A source adapter registers a trusted `BrowserAuthPolicy`
 with its display name, exact HTTPS host, allowed path pattern, and optional
-login-heading aliases. Current adapters are Blind, MyVisaJobs and Indiana WARN.
+login-heading aliases. Current adapters are Blind, MyVisaJobs, Indiana WARN and opt-in TrueUp.
 The source client first verifies its normal permission and
 robots policy, then distinguishes genuine authentication requirements from
 generic denial, rate limiting, and access challenges. Only the former can

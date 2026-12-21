@@ -75,6 +75,7 @@ def test_warn_exact_employer_can_select_a_published_suffixless_name():
 
 def test_history_returns_warn_evidence_even_when_other_sources_are_unavailable(monkeypatch):
     monkeypatch.delenv("JOB_INSIGHTS_SEC_CONTACT_EMAIL", raising=False)
+    monkeypatch.setenv("JOB_INSIGHTS_TRUEUP_PERMISSION", "0")
     report = REPORT
 
     def reply(request: httpx.Request) -> httpx.Response:
@@ -107,6 +108,7 @@ def test_warn_handoff_uses_shared_policy_and_parser(monkeypatch):
 
     monkeypatch.setenv("JOB_INSIGHTS_BROWSER_AUTH", "1")
     monkeypatch.delenv("JOB_INSIGHTS_SEC_CONTACT_EMAIL", raising=False)
+    monkeypatch.setenv("JOB_INSIGHTS_TRUEUP_PERMISSION", "0")
     monkeypatch.setattr("client.layoff_http.REQUEST_INTERVAL_SECONDS", 0)
     seen = []
 
