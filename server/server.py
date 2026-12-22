@@ -54,6 +54,15 @@ async def search_blind(
 
 
 @mcp.tool()
+async def search_reddit(
+    query: str, limit: int = DEFAULT_POST_LIMIT, subreddit: str | None = None,
+    sort: str = "relevance",
+) -> dict[str, Any]:
+    """Search Reddit public posts for job and company evidence via approved API access; otherwise return a manual search link."""
+    return await _research(api.search_reddit, query, limit, subreddit, sort)
+
+
+@mcp.tool()
 async def read_blind_post(url: str) -> dict[str, str]:
     """Read one permitted Blind post and comments (about 6,000 chars); local calls offer sign-in or public-only first."""
     return await _research(api.read_blind_post, url)
@@ -83,7 +92,7 @@ async def deep_dive_company(
 async def culture_reviews(
     company: str, max_posts_per_area: int = DEFAULT_POSTS_PER_AREA
 ) -> dict[str, Any]:
-    """Find culture, work-life balance, benefits and red flags; local Blind access offers sign-in or public-only first."""
+    """Find culture, work-life balance, benefits and red flags; local eligible sources offer sign-in or public-only first."""
     return await _research(api.culture_reviews, company, max_posts_per_area)
 
 
@@ -91,7 +100,7 @@ async def culture_reviews(
 async def visa_sponsorship(
     company: str, employer_profile_url: str | None = None
 ) -> dict[str, Any]:
-    """Return H-1B/green-card filings. To select a candidate, pass its source URL."""
+    """Return H-1B/green-card filings; local MyVisaJobs access offers sign-in or public-only first. To select a candidate, pass its source URL."""
     return await _research(api.visa_sponsorship, company, employer_profile_url)
 
 
@@ -99,13 +108,13 @@ async def visa_sponsorship(
 async def green_card_sponsorship(
     company: str, employer_profile_url: str | None = None
 ) -> dict[str, Any]:
-    """Return green-card labor certifications. Select a candidate by its source URL."""
+    """Return green-card labor certifications; local MyVisaJobs access offers sign-in or public-only first. Select a candidate by its source URL."""
     return await _research(api.green_card_sponsorship, company, employer_profile_url)
 
 
 @mcp.tool()
 async def layoff_history(company: str, warn_exact_employer: bool = False) -> dict[str, Any]:
-    """Find WARN, SEC and permission-gated TrueUp layoff evidence. Use exact WARN matching to select a published employer."""
+    """Find WARN, SEC and permission-gated TrueUp layoff evidence; eligible local HTML sources offer sign-in or public-only first. Use exact WARN matching to select a published employer."""
     return await _research(api.layoff_history, company, warn_exact_employer=warn_exact_employer)
 
 

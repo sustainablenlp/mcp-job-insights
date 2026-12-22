@@ -95,14 +95,15 @@ independent by provider. Explicit `0` disables a provider; explicit `1` is an
 operator attestation for authorized headless/noninteractive use. Missing scope,
 decline or timeout fails closed. No consent is persisted to disk.
 The source client first verifies its normal permission and robots policy.
-Blind calls `read_preferred_authenticated` before reading public evidence
-or its cache. A local offline sign-in choice is recorded per provider and
+All registered HTML adapters call `read_preferred_authenticated` before reading
+public evidence or its cache (TrueUp and Indiana WARN through the shared
+transport; Blind and MyVisaJobs via their specialized clients). A local offline sign-in choice is recorded per provider and
 tool-call scope: accept first invokes the existing browser handoff; decline
 uses public HTTP/cache and suppresses later sign-in prompts. Cancellation or
 failure reports a blocker and never silently switches to public evidence.
-The offline URL-listing tool is not affected. Other adapters distinguish
-genuine authentication requirements from generic denial, rate limiting, and
-access challenges, and hand off only on genuine sign-in barriers. The MCP adapter invokes the same library
+The offline URL-listing tool is not affected. Generic denials, rate limits
+and access challenges never trigger a retry; API and manual-only sources do
+not participate in interactive browser authentication. The MCP adapter invokes the same library
 operation in a serialized worker thread under `browser_auth_scope()`, keeping
 the synchronous Playwright lifecycle off the MCP event loop and preserving
 stdio for protocol messages. Python callers may explicitly use that same scope.
@@ -144,10 +145,28 @@ html = http.fetch(
 ```
 
 The adapter must separately verify provider permission. The HTTP transport
-verifies robots rules first and classifies explicit sign-in requirements using
-the shared classifier. It releases its cache lock before prompting the human,
-then returns the confirmed HTML to the existing parser without caching it.
-Specialized clients can use `classify_auth_response` and `read_authenticated`
-after their own permission/robots checks. All MCP tools enter the same lifecycle
+verifies robots rules first, releases its cache lock before offering
+`read_preferred_authenticated`, and returns confirmed HTML to the existing
+parser without caching it. If the operator declines or no native scope exists,
+public HTTP/cache uses the shared classifier, without retrying sign-in after
+decline. Specialized clients use the same preflight after their own
+permission/robots checks. All MCP tools enter the same lifecycle
 scope. API requests using headers must not opt into browser authentication,
 and manual-only sources remain manual unless their access policies are reviewed.
+
+## Reddit search
+
+`client/reddit_client.py` implements bounded search through the documented
+Reddit OAuth search endpoint for approved, compatible external API access.
+`JobInsightsAPI.search_reddit` delegates to the client, and the MCP adapter
+exposes the same operation. Missing permission, token, or truthful app
+identifier yields a manual search URL without network access. The shared
+HTTP transport verifies robots without leaking the token, disables evidence
+caching, refuses redirects, and bounds response size and request rate.
+The parser accepts recognized listings, filters non-public, adult, and
+quarantined posts, deduplicates canonical Reddit post links, and limits
+titles and excerpts. Access or decoding failures are explicit; only a
+recognized listing can report success. There is no website scraping or
+browser-based credential collection. The existing culture tool suggests
+Reddit as a separate lookup instead of silently searching it. See the
+README for Reddit's legacy API migration constraints.

@@ -24,6 +24,7 @@ EXPECTED_TOOLS = {
     "read_blind_post",
     "research_company",
     "search_blind",
+    "search_reddit",
     "visa_sponsorship",
 }
 
@@ -46,6 +47,7 @@ def test_stdio_lists_tools_and_calls_local_topic_api() -> None:
         environment["JOB_INSIGHTS_CACHE_DIR"] = cache_dir
         environment["JOB_INSIGHTS_BLIND_PERMISSION"] = "0"
         environment["JOB_INSIGHTS_TRUEUP_PERMISSION"] = "0"
+        environment["JOB_INSIGHTS_REDDIT_PERMISSION"] = "0"
         environment.pop("JOB_INSIGHTS_SEC_CONTACT_EMAIL", None)
         parameters = StdioServerParameters(
             command=sys.executable,
@@ -98,6 +100,14 @@ async def _check_stdio(parameters: StdioServerParameters) -> None:
             invalid = await session.call_tool("culture_reviews", {"company": " "})
             assert invalid.isError
             assert "company must not be empty" in invalid.content[0].text
+            reddit = await session.call_tool("search_reddit", {"query": "Tekion culture", "subreddit": "cscareerquestions"})
+            assert not reddit.isError
+            assert reddit.structuredContent["status"] == "browser_only"
+            assert reddit.structuredContent["posts"] == []
+            assert "reddit.com/r/cscareerquestions/search" in reddit.structuredContent["browser_fallback_url"]
+            invalid = await session.call_tool("search_reddit", {"query": " "})
+            assert invalid.isError
+            assert "query must contain" in invalid.content[0].text
             reviews = await session.call_tool("culture_reviews", {"company": "Tekion"})
             assert not reviews.isError
             assert reviews.structuredContent["areas"]["culture"]["status"] == "browser_only"

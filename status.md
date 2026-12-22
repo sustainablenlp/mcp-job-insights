@@ -2,9 +2,11 @@
 
 ## Current state
 
-- Blind evidence calls now offer sign-in before retrieval or public cache access after permission/robots checks. Decline stays public-only for that call, while cancel/failure stops Blind without fallback. Other providers retain authentication-on-demand; offline topic listing never prompts.
+- All registered HTML evidence sources (Blind, TrueUp, MyVisaJobs, Indiana WARN) now offer sign-in before retrieval or public cache access after permission/robots checks. Choices are per provider per call; decline stays public-only and cancel/failure stops that provider without fallback. Offline topic listing never prompts.
 
-- Native handoff now uses installed Google Chrome by default in fresh isolated contexts; bundled Chromium requires explicit browser-channel selection. The Make dependency validates Chrome headlessly or provisions Chromium. For other providers, public/cache hits do not trigger sign-in; live desktop sign-in is pending verification.
+- Added `search_reddit` via approved, compatible OAuth API access with a manual link when unconfigured, no browser scraping or post cache. Documented native and headless settings and legacy API migration. Offline verification: 183 unit tests and 1 MCP integration test passed; live authenticated provider and API access remains unverified.
+
+- Native handoff now uses installed Google Chrome by default in fresh isolated contexts; bundled Chromium requires explicit browser-channel selection. The Make dependency validates Chrome headlessly or provisions Chromium. Live desktop sign-in is pending verification.
 
 - Blind and TrueUp are selected by default without per-source environment setup. On a native desktop the first-use offline prompt confirms prior written permission, remembering the decision per provider for the running MCP process; explicit 0 disables access. Headless use still requires an authorized explicit setting.
 

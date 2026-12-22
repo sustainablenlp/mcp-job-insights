@@ -17,6 +17,7 @@ import httpx
 
 from client.browser_auth import (
     BrowserAuthError, BrowserAuthPolicy, classify_auth_response, read_authenticated,
+    read_preferred_authenticated,
 )
 from client.myvisajobs_client import CACHE_TTL_SECONDS, REQUEST_INTERVAL_SECONDS, USER_AGENT
 
@@ -83,14 +84,24 @@ class LayoffHTTP:
                 raise SourceAccessError(f"Could not verify robots.txt: {exc}") from exc
             if not allowed:
                 raise SourceAccessError("robots.txt disallows automated access to this page.")
+        # Offer access before touching public evidence (including its cache).
+        # Do not hold the transport lock while the operator interacts with Chrome.
+        if browser_policy is not None:
+            try:
+                rendered = read_preferred_authenticated(url, browser_policy)
+            except BrowserAuthError as exc:
+                raise SourceAccessError(str(exc)) from exc
+            if rendered is not None:
+                return rendered
+        with self._lock:
             try:
                 return self._read(url, user_agent, headers, browser_policy=browser_policy,
                                   cache_response=cache_response)
             except SourceAuthenticationRequired:
                 if browser_policy is None:
                     raise
-        # The prompt and browser must not hold the HTTP cache lock. Only a
-        # verified sign-in requirement on an allowed research URL gets here.
+        # Public-only choices cannot reopen authentication. With no desktop
+        # scope this reports the sign-in requirement without launching a browser.
         try:
             return read_authenticated(url, browser_policy)
         except BrowserAuthError as exc:

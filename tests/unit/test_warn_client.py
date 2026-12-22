@@ -123,6 +123,7 @@ def test_warn_handoff_uses_shared_policy_and_parser(monkeypatch):
         seen.append((url, policy.host))
         return REPORT
 
+    monkeypatch.setattr(browser_auth.BrowserHandoff, "offer_sign_in", lambda *_: True)
     monkeypatch.setattr(browser_auth.BrowserHandoff, "read", handoff)
     http = LayoffHTTP(transport=httpx.MockTransport(reply))
     with browser_auth.browser_auth_scope():

@@ -18,6 +18,7 @@ from bs4 import BeautifulSoup
 
 from client.browser_auth import (
     BrowserAuthError, BrowserAuthPolicy, classify_auth_response, read_authenticated,
+    read_preferred_authenticated,
 )
 
 BASE_URL = "https://www.myvisajobs.com"
@@ -192,6 +193,12 @@ class MyVisaJobsClient:
             raise MyVisaJobsBlocked(
                 "MyVisaJobs robots.txt disallows this request; use the browser fallback."
             )
+        try:
+            rendered = read_preferred_authenticated(url, VISA_BROWSER_POLICY)
+        except BrowserAuthError as exc:
+            raise MyVisaJobsAuthenticationRequired(str(exc)) from exc
+        if rendered is not None:
+            return rendered
         try:
             body = self._request(url)
             kind = classify_auth_response(200, body, policy=VISA_BROWSER_POLICY)

@@ -82,10 +82,12 @@ def test_blind_does_not_open_browser_on_non_auth_or_policy_denial(
 
 
 @pytest.mark.unit
-def test_myvisajobs_authentication_handoff_uses_existing_parser(tmp_path, monkeypatch):
+@pytest.mark.parametrize("response", [httpx.Response(200, text=EMPLOYERS), httpx.Response(200, text=SIGN_IN)])
+def test_myvisajobs_authentication_handoff_uses_existing_parser(tmp_path, monkeypatch, response):
     from client import browser_auth
     monkeypatch.setenv("JOB_INSIGHTS_BROWSER_AUTH", "1")
-    client = configured_client(MyVisaJobsClient(tmp_path), httpx.Response(200, text=SIGN_IN))
+    client = configured_client(MyVisaJobsClient(tmp_path), response)
+    monkeypatch.setattr(browser_auth.BrowserHandoff, "offer_sign_in", lambda *_: True)
     monkeypatch.setattr(browser_auth.BrowserHandoff, "read", lambda self, url, policy: EMPLOYERS)
     with browser_auth.browser_auth_scope():
         result = client.visa_sponsorship("Acme")
@@ -328,6 +330,11 @@ def test_shared_http_transport_hands_off_only_eligible_html_sources(
     def handoff(self, target, supplied_policy):
         observed.append((target, supplied_policy))
         return "<h1>Parsed report</h1>"
+    def offer(self, supplied_policy):
+        assert register and robots == "User-agent: *\nDisallow:"
+        assert supplied_policy == policy
+        return expected
+    monkeypatch.setattr(browser_auth.BrowserHandoff, "offer_sign_in", offer)
     monkeypatch.setattr(browser_auth.BrowserHandoff, "read", handoff)
     http = LayoffHTTP(transport=httpx.MockTransport(reply))
     with browser_auth.browser_auth_scope():
@@ -590,3 +597,82 @@ def test_browser_navigation_denial_is_not_an_authentication_retry(monkeypatch, s
         page.evaluate.assert_not_called()
     finally:
         session.close()
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("accept", [True, False])
+def test_registered_html_access_choices_precede_cache_and_are_per_provider(monkeypatch, accept):
+    from client import browser_auth
+    from client.layoff_http import LayoffHTTP
+
+    monkeypatch.setenv("JOB_INSIGHTS_BROWSER_AUTH", "1")
+    monkeypatch.setattr("client.layoff_http.REQUEST_INTERVAL_SECONDS", 0)
+    events = []
+
+    def reply(request):
+        events.append((request.url.host, request.url.path))
+        return httpx.Response(200, text="User-agent: *\nDisallow:" if request.url.path == "/robots.txt" else "public")
+
+    def offer(self, policy):
+        events.append((policy.host, "offer"))
+        return accept
+
+    def read(self, url, policy):
+        events.append((policy.host, "authenticated"))
+        return "authenticated"
+
+    monkeypatch.setattr(browser_auth.BrowserHandoff, "offer_sign_in", offer)
+    monkeypatch.setattr(browser_auth.BrowserHandoff, "read", read)
+    http = LayoffHTTP(transport=httpx.MockTransport(reply))
+    hosts = ["first.example.test", "second.example.test"]
+    for host in hosts:
+        # Seed public cache before the call.
+        assert http.fetch(f"https://{host}/report") == "public"
+    events.clear()
+    for _ in range(2):  # new tool call prompts again despite warm cache
+        with browser_auth.browser_auth_scope():
+            for host in hosts:
+                policy = browser_auth.BrowserAuthPolicy(host, host, r"/report")
+                for _ in range(2):
+                    assert http.fetch(f"https://{host}/report", browser_policy=policy) == (
+                        "authenticated" if accept else "public"
+                    )
+    expected = []
+    for _ in range(2):
+        for host in hosts:
+            expected.append((host, "offer"))
+            if accept:
+                expected.extend([(host, "authenticated")] * 2)
+    assert events == expected
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("accept", [True, False])
+def test_registered_html_does_not_retry_or_fallback_after_failed_auth_or_public_decline(monkeypatch, accept):
+    from unittest.mock import Mock
+    from client import browser_auth
+    from client.layoff_http import LayoffHTTP, SourceAccessError
+
+    monkeypatch.setenv("JOB_INSIGHTS_BROWSER_AUTH", "1")
+    monkeypatch.setattr("client.layoff_http.REQUEST_INTERVAL_SECONDS", 0)
+    requests = []
+
+    def reply(request):
+        requests.append(request.url.path)
+        return (httpx.Response(200, text="User-agent: *\nDisallow:")
+                if request.url.path == "/robots.txt" else httpx.Response(401))
+
+    offer = Mock(return_value=accept)
+    rendered = Mock(side_effect=browser_auth.BrowserAuthError("Human handoff cancelled."))
+    monkeypatch.setattr(browser_auth.BrowserHandoff, "offer_sign_in", offer)
+    monkeypatch.setattr(browser_auth.BrowserHandoff, "_read", rendered)
+    http = LayoffHTTP(transport=httpx.MockTransport(reply))
+    policy = browser_auth.BrowserAuthPolicy("Example", "example.test", r"/report")
+    with browser_auth.browser_auth_scope():
+        for index in range(2):
+            expected = ("cancelled" if index == 0 else "no automatic retry") if accept else "public evidence only"
+            with pytest.raises(SourceAccessError, match=expected):
+                http.fetch("https://example.test/report", browser_policy=policy)
+    offer.assert_called_once()
+    assert requests == (["/robots.txt"] if accept else ["/robots.txt", "/report", "/report"])
+    assert rendered.call_count == int(accept)

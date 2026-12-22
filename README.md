@@ -48,12 +48,12 @@ signed-in profile. If you prefer bundled Chromium, explicitly set
 desktop.** Blind and TrueUp are selected by default. The first requested use
 of each opens an offline prompt to confirm prior written provider permission.
 Choose **I have permission** only if authorized, or **Skip source**. The
-decision is remembered for the running MCP server process. On each Blind
-evidence-retrieval call, after permission and robots checks, Chrome offers
-**Sign in** or **Use public evidence only** before any evidence fetch or cache
-read. Accepting opens the actual Blind page for human login; declining keeps
-the whole call public-only. Other registered sources offer sign-in on a
-genuine authentication requirement. See [human-assisted authentication](#human-assisted-authentication-local-desktop).
+decision is remembered for the running MCP server process. On each registered
+HTML source's evidence-retrieval call (Blind, TrueUp, MyVisaJobs, Indiana WARN),
+after permission and robots checks, Chrome offers **Sign in** or
+**Use public evidence only** before any evidence fetch or cache read.
+Accepting opens the actual source page for human login; declining keeps
+that provider public-only for the call. See [human-assisted authentication](#human-assisted-authentication-local-desktop).
 
 ### Codex
 
@@ -121,7 +121,7 @@ configuration.
 
 For another stdio client use the same command, arguments, and environment.
 Configure its tool timeout to allow up to 120 seconds each for the first-use
-permission prompt, Blind access-choice prompt, and sign-in, plus research
+permission prompt, access-choice prompt, and sign-in per provider, plus research
 latency (420 seconds is recommended). Restart the MCP client/server after editing
 the configuration. If the Docker installation is already configured under
 `job-insights`, replace that entry rather than registering a duplicate.
@@ -136,6 +136,9 @@ the configuration. If the Docker installation is already configured under
 | `JOB_INSIGHTS_TRUEUP_PERMISSION` | Leave unset for first-use confirmation; `0` disables; explicit `1` attests prior written permission. |
 | `JOB_INSIGHTS_SEC_CONTACT_EMAIL` | Optional for startup; required for SEC EDGAR evidence. Use your real contact email. |
 | `JOB_INSIGHTS_CRUNCHBASE_API_KEY` | Only needed for an authorized Crunchbase API lookup. |
+| `JOB_INSIGHTS_REDDIT_PERMISSION` | Set to `1` only with Reddit approval for this API use. |
+| `JOB_INSIGHTS_REDDIT_ACCESS_TOKEN` | Approved compatible Reddit OAuth access token with read scope. |
+| `JOB_INSIGHTS_REDDIT_USER_AGENT` | Honest Reddit-compliant app identifier. See [Reddit search](#reddit-search). |
 
 **Alternative executable installation:** if you prefer an installed
 `job-insights` command rather than Make launching the server, install from
@@ -256,7 +259,10 @@ If you have prior written provider permission, set the corresponding value
 to `1` **on the MCP client host**. Explicit `0` disables that source.
 Pass values into Docker using `-e NAME` before the image name. SEC EDGAR
 also needs `JOB_INSIGHTS_SEC_CONTACT_EMAIL`; Crunchbase needs
-`JOB_INSIGHTS_CRUNCHBASE_API_KEY` only for its opt-in API lookup.
+`JOB_INSIGHTS_CRUNCHBASE_API_KEY` only for its opt-in API lookup. For approved
+Reddit API access, forward `-e JOB_INSIGHTS_REDDIT_PERMISSION`,
+`-e JOB_INSIGHTS_REDDIT_ACCESS_TOKEN`, and `-e JOB_INSIGHTS_REDDIT_USER_AGENT`
+the same way, using the MCP host environment. See [Reddit search](#reddit-search).
 
 For example, an authorized headless Codex installation can use the following
 entry in `~/.codex/config.toml` on the agent host. **Include only the
@@ -292,6 +298,7 @@ Use job-insights tools to answer questions like:
 - Does Databricks sponsor H-1B? How much?
 - What does a senior engineer make at Google, base vs stock vs bonus?
 - Any layoffs at Meta in the last year? Rumors for next quarter?
+- Search Reddit for recent employee experiences at a company, using `search_reddit` alongside Blind and other sources.
 
 ## Server details
 
@@ -315,8 +322,9 @@ MyVisaJobs public employer filing search, Indiana WARN notices, and recent SEC
 EDGAR restructuring filings, and opt-in TrueUp latest layoff reports. The server never enters credentials or uses Blind's
 `/search/` endpoint. Fetching Blind evidence requires operator permission
 from Teamblind. The native Google Chrome handoff offers sign-in first for
-each Blind evidence call; other registered, permitted HTML research sources
-(MyVisaJobs, Indiana WARN and TrueUp) prompt on genuine sign-in requirements. `culture_reviews` provides manual review sources by default.
+all registered, permitted HTML research sources (Blind, MyVisaJobs, Indiana WARN
+and TrueUp). `search_reddit` adds an approved compatible Reddit API search,
+while `culture_reviews` provides manual review sources by default.
 Levels.fyi is a separate MCP server that can be registered alongside this one.
 
 **Install metadata:** The release uses the GHCR image
@@ -327,6 +335,7 @@ needed for local startup.
 | Tool | Source | What it does |
 |---|---|---|
 | `search_blind(company, topic, limit)` | Blind (public pages) | **M0 implemented.** One topic for one company. Topics cover all 10 areas below. |
+| `search_reddit(query, limit=10, subreddit=None, sort="relevance")` | Approved Reddit API or manual link | Search public posts by keyword, optionally within a subreddit. Returns source links and bounded excerpts, or explicit access status. |
 | `get_company_topics(company)` | Blind | **M0 implemented.** Builds candidate topic URLs offline, without verifying that the pages exist. |
 | `read_blind_post(url)` | Blind | **M0 implemented.** Full text (capped ~6,000 chars) of one public Blind post, comments included. |
 | `research_company(company, question, max_posts)` | Blind | **M0 implemented.** Expands a question into the right Blind topics, fetches those topic pages, ranks threads against the question, returns the top threads with sources. The *agent* synthesizes the answer — the tool returns evidence, not a verdict. |
@@ -464,7 +473,7 @@ coverage and access status of each source.
   the local offline permission prompt (or explicitly set
   `JOB_INSIGHTS_TRUEUP_PERMISSION=1` only if authorized). Without confirmed
   permission TrueUp remains a manual link. Robots policy must also allow the request. With browser authentication enabled,
-  genuine sign-in requirements use the same shared local human handoff.
+  sign-in or public-only access is offered before reading the tracker, even if it is public.
   Matching is by published company name (case/whitespace normalized);
   dates are reported dates, not confirmed effective dates, and counts may be
   undisclosed. Employee-reported entries are identified. Only recognized
@@ -487,7 +496,8 @@ and `JobInsightsAPI`. It returns the four areas with evidence links and access
 status. The post limit applies per area and accepts values from 1 to 20.
 
 - Glassdoor, Fishbowl, Comparably, Indeed, and Reddit are available as manual
-  browser sources. Check the employer, team, location, and review date before
+  browser sources in this tool. Call `search_reddit` separately for approved
+  compatible Reddit API access. Check the employer, team, location, and review date before
   quoting ratings or pros and cons. These sources require permission or
   restrict automated collection. [Glassdoor and Fishbowl terms](https://www.glassdoor.com/about/terms) · [Comparably terms](https://www.comparably.com/info/terms-of-service) · [Indeed terms](https://www.indeed.com/legal?hl=en_US) · [Reddit API access](https://support.reddithelp.com/hc/en-us/articles/14945211791892-Developer-Platform-Accessing-Reddit-Data)
 - Blind is selected by default. Before the first provider request, the operator
@@ -576,13 +586,53 @@ Prior art worth reading before you extend this:
   TeamBlind's ToS may prohibit browser automation. Our handoff is limited to
   permitted research pages; personal feeds and private channels remain manual.
 
+## Reddit search
+
+Call `search_reddit(query="Acme work life balance", limit=10, subreddit="cscareerquestions", sort="relevance")`
+from MCP or `JobInsightsAPI().search_reddit(...)` in Python. Omit `subreddit`
+for a site-wide post search. `limit` is 1–25; `sort` supports
+`relevance`, `new`, `top`, `hot` and `comments` (sort by comment count,
+not comment search). Use this separately from `culture_reviews` and Blind
+tools to compare employee accounts, interview experiences or layoff rumors.
+
+Automated Reddit access needs explicit provider approval for the intended
+collection and use, not merely a Reddit account or browser login.
+For an already-approved, compatible external Data API integration, set these
+in the MCP server environment (native desktop or forwarded to Docker):
+
+- `JOB_INSIGHTS_REDDIT_PERMISSION=1` — attests approved access for this use.
+- `JOB_INSIGHTS_REDDIT_ACCESS_TOKEN` — valid OAuth bearer token for read access.
+  Obtain and rotate it using the authentication flow in your approved integration.
+- `JOB_INSIGHTS_REDDIT_USER_AGENT` — your registered app's truthful identifier
+  (format `platform:app-id:version (by /u/username)`).
+
+Do not put tokens in agent messages or commit them. The tool uses the documented
+`oauth.reddit.com` search endpoint, checks robots first, limits response size and
+request frequency, and never caches Reddit posts, follows redirects or attempts
+browser sign-in. Results contain source URLs, subreddit, title and a bounded
+excerpt from public posts; private/adult/quarantined posts are excluded.
+`searched` indicates a recognized result listing (possibly empty after filtering),
+`unavailable` indicates an access or response failure, and `browser_only`
+returns a manual search link without a provider request when credentials or
+approval are missing. No authentication errors silently become empty results.
+
+Compatibility is limited to approved access to the documented external API.
+Reddit stopped accepting new requests for the legacy public API on October 31,
+2026, and announced staged removal beginning January 12, 2027, with remaining
+legacy public API access ending in March 2027. Devvit is hosted on Reddit and
+is not a drop-in credential for this local Python MCP server. If your access
+does not support the endpoint, use the manual search link. See Reddit's
+[Responsible Builder Policy](https://support.reddithelp.com/hc/en-us/articles/42728983564564-Responsible-Builder-Policy),
+[API docs](https://www.reddit.com/dev/api/#GET_search),
+[developer FAQ](https://developers.reddit.com/docs/guides/faq), and
+[migration timeline](https://support.reddithelp.com/hc/en-us/articles/54353370049684-Changelog-October-8-2026).
+
 ## Human-assisted authentication (local desktop)
 
-For Blind, every evidence-retrieval tool call offers sign-in before retrieving
-evidence (including cached public results). For other registered HTML sources,
-a genuine sign-in interstitial, HTTP 401, or explicit sign-in/SSO redirect
-triggers the same shared handoff. The server pauses and asks the operator to
-authenticate in headed Google Chrome (or explicitly selected bundled Chromium).
+Every evidence-retrieval tool call for a registered, permitted HTML source
+(Blind, TrueUp, MyVisaJobs and Indiana WARN) offers sign-in before retrieving
+evidence (including cached public results), once per provider per call.
+The server pauses and asks the operator to authenticate in headed Google Chrome (or explicitly selected bundled Chromium).
 Browser authentication is opt-in; sign-in alone does not grant permission for
 automated collection. Set the following only when you have permission to collect the
 requested evidence from the provider:
@@ -625,20 +675,21 @@ be installed by the operator; the server does not install or modify it.
 If using an installed `job-insights` command instead, run
 `make install-browser` from the checkout once with the same OS account.
 
-1. Ask the agent to run a Blind evidence-retrieval tool such as
+1. Ask the agent to run an evidence-retrieval tool such as
    `search_blind`, `read_blind_post`, `research_company`,
-   `deep_dive_company`, or `culture_reviews`. After provider permission and
-   robots checks, an offline **Sign in to Blind?** control window opens
+   `deep_dive_company`, `culture_reviews`, `layoff_history` (WARN and TrueUp),
+   `visa_sponsorship`, or `green_card_sponsorship`. After provider permission
+   and robots checks, an offline **Sign in to [provider]?** control window opens
    before any evidence HTTP request or cached evidence read. This occurs even
    when public evidence is already available. `get_company_topics` only lists
    candidate URLs offline and does not prompt.
 2. Choose **Sign in** or **Use public evidence only**. The latter uses ordinary
    public HTTP/cache for the rest of that tool call and never re-prompts for
    authentication, even if a public page then requires login. Closing the
-   choice window, cancelling, or timing out stops Blind access; it is not
+   choice window, cancelling, or timing out stops that provider's access; it is not
    treated as a public-only choice. Headless/browser-disabled use remains
    public-only with explicit authorized provider permission.
-3. If you choose sign-in (or another provider requires sign-in), a Google Chrome
+3. If you choose sign-in, a Google Chrome
    research window and a separate **Job Insights — human sign-in** control
    window open. Sign in yourself, even if the target page is public, including
    any SSO/MFA. Return to the exact requested research page shown in the control
@@ -649,10 +700,12 @@ If using an installed `job-insights` command instead, run
    chosen, later topics reuse the same temporary provider context; each page
    still needs confirmation. Cancel, timeout, a wrong destination or a
    generic access denial stops browser access with no anonymous fallback or
-   automated retry. The first-use permission prompt and Blind access-choice
+   automated retry. The first-use permission prompt and each provider's access-choice
    prompt each have a 120-second deadline; the browser handoff has a separate
    120-second total deadline per call. All browser contexts close when the call
-   completes or fails; the next Blind evidence tool call offers sign-in again.
+   completes or fails; the next evidence tool call offers sign-in again.
+   A multi-provider call can prompt separately for each provider; increase your
+   MCP client tool timeout if necessary.
 
 A fresh isolated context is used even with installed Google Chrome; the
 server never connects to your existing signed-in Chrome profile. No password,
@@ -660,12 +713,12 @@ MFA code, cookie, storage export, browser profile or authenticated
 HTML is saved or returned to the MCP client. Parsed source evidence is returned
 to your agent, so only proceed if you are authorized to share it with that
 agent. Offline handoff is a browser-level restriction, not an OS network sandbox.
-The feature does **not** run on generic HTTP 403/429, challenges, robots
-denials/unavailable policy, or arbitrary redirects. No private Blind feed,
-`/search/`, or browser-only culture-source scraping is enabled. Sources like
-Glassdoor, Fishbowl, Comparably, Indeed and Reddit remain manual links under
-their existing access policies. SEC EDGAR and Crunchbase retain their official
-API authentication mechanisms. New eligible HTML source adapters can register a
+The feature does **not** retry generic HTTP 403/429 or access challenges, and
+never opens a provider browser after robots denials/unavailable policy. No private
+Blind feed, `/search/`, or browser-only culture-source scraping is enabled.
+Glassdoor, Fishbowl, Comparably and Indeed remain manual links under their
+existing access policies. SEC EDGAR, Crunchbase and Reddit retain separate
+official API access mechanisms; website sign-in does not authorize API access. New eligible HTML source adapters can register a
 `BrowserAuthPolicy` without modifying the browser engine; see [DESIGN.md](DESIGN.md#human-authentication-handoff).
 
 ## Development setup

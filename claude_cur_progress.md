@@ -2,6 +2,8 @@
 
 ## Progress
 
+- Extended sign-in-first to all registered HTML adapters, including TrueUp and MyVisaJobs, before public evidence/cache and after permission/robots. Per-provider decisions are scoped to each tool invocation. Added the approved-API `search_reddit` tool with manual fallback, tests and README guidance. Live authentication/API verification remains pending.
+
 - Addressed review findings for company identity collisions and MyVisaJobs sign-in interstitials.
 
 - Added company profiles to the library and MCP, with source coverage and optional Crunchbase credentials. Updated the README's post-M5 section.

@@ -37,6 +37,8 @@ def tracker_request(monkeypatch, response, *, robots=ROBOTS, permit="1", browser
     monkeypatch.setenv("JOB_INSIGHTS_BROWSER_AUTH", browser)
     monkeypatch.delenv("JOB_INSIGHTS_SEC_CONTACT_EMAIL", raising=False)
     monkeypatch.setattr("client.layoff_http.REQUEST_INTERVAL_SECONDS", 0)
+    # WARN is another registered source; decline in this TrueUp-focused fixture.
+    monkeypatch.setattr(browser_auth.BrowserHandoff, "offer_sign_in", lambda *_: False)
     requests = []
 
     def reply(request):
@@ -54,6 +56,10 @@ def tracker_request(monkeypatch, response, *, robots=ROBOTS, permit="1", browser
 
 def test_no_permission_means_manual_link_and_no_requests(monkeypatch):
     http, requests = tracker_request(monkeypatch, httpx.Response(200, text=REPORT), permit="0")
+    def offer(self, policy):
+        assert policy.name != "TrueUp", "Permission denial prompted for TrueUp"
+        return False
+    monkeypatch.setattr(browser_auth.BrowserHandoff, "offer_sign_in", offer)
     monkeypatch.setattr(browser_auth.BrowserHandoff, "read",
                         lambda *_: pytest.fail("Permission denial opened a browser"))
     with browser_auth.browser_auth_scope():
@@ -82,6 +88,7 @@ def test_public_tracker_returns_only_exact_company_and_report_dates(monkeypatch)
 
 
 @pytest.mark.parametrize("response", [
+    httpx.Response(200, text=REPORT),
     httpx.Response(401),
     httpx.Response(200, text="<h1>Sign in to TrueUp</h1>"),
     httpx.Response(302, headers={"Location": "https://accounts.example.test/oauth2/authorize"}),
@@ -96,13 +103,19 @@ def test_trueup_auth_uses_shared_handoff_and_parser(monkeypatch, response):
         seen.append((url, policy.name))
         return REPORT
 
+    def offer(self, policy):
+        if policy.name != "TrueUp":
+            return False
+        assert requests == ["https://www.trueup.io/robots.txt"]
+        return True
+    monkeypatch.setattr(browser_auth.BrowserHandoff, "offer_sign_in", offer)
     monkeypatch.setattr(browser_auth.BrowserHandoff, "read", handoff)
     with browser_auth.browser_auth_scope():
         result = LayoffResearch(http).layoff_history("Acme")
     assert seen == [(URL, "TrueUp")]
     assert status(result)["status"] == "searched"
     assert result["events"][0]["headcount"] == 1200
-    assert requests == ["https://www.trueup.io/robots.txt", URL]
+    assert requests == ["https://www.trueup.io/robots.txt"]
     assert all(key[0] != URL for key in http._cache)
 
 
@@ -138,6 +151,7 @@ def test_auth_cancel_is_reported_and_existing_sources_remain(monkeypatch):
     def cancel(*args):
         raise browser_auth.BrowserAuthError("Human handoff cancelled.")
 
+    monkeypatch.setattr(browser_auth.BrowserHandoff, "offer_sign_in", lambda self, policy: policy.name == "TrueUp")
     monkeypatch.setattr(browser_auth.BrowserHandoff, "read", cancel)
     with browser_auth.browser_auth_scope():
         result = LayoffResearch(http).layoff_history("Acme")
