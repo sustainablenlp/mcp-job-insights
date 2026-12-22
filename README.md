@@ -8,14 +8,169 @@ sponsorship filings, layoff records, company profiles, and workplace evidence
 with links back to the sources. Add the separate Levels.fyi MCP server for
 compensation research.
 
+## Installation
+
+Choose the deployment that matches where your MCP client runs.
+
+| Installation | Transport | Interactive Chromium handoff |
+|---|---|---|
+| Native local checkout | stdio via `make run` | Yes, on your graphical desktop; no per-provider environment setup. |
+| Published remote package (MCP Registry / GHCR) | stdio via Docker on the agent host | No, headless; use manual source links for sign-in barriers. |
+
+The project provides a published installable package, not a hosted HTTP MCP
+endpoint. Both modes enforce provider permission and robots checks.
+
+<details open>
+<summary>Local MCP installation — native desktop (recommended for authentication)</summary>
+
+Use this setup on the laptop or desktop where you can personally interact
+with Chromium. It requires GitHub repository access, Python 3.12, `uv`,
+and Make. The repository is private, so obtain an authorized checkout first.
+
+```bash
+git clone https://github.com/sustainablenlp/mcp-job-insights.git
+cd mcp-job-insights
+make setup
+```
+
+Register the Make-based stdio command in your MCP client instead of starting
+the server in a separate terminal. Replace the example path with the actual
+absolute path to your checkout. Ensure the client can find `make`, `uv`,
+and Python 3.12 on its PATH (or use the full executable path/Make overrides).
+With `JOB_INSIGHTS_BROWSER_AUTH=1`, `make run` automatically installs
+Chromium as a dependency before starting the MCP server; no separate browser
+installation command is necessary.
+
+**No per-provider permission environment variables are needed on a native
+desktop.** Blind and TrueUp are selected by default. The first requested use
+of each opens an offline prompt to confirm prior written provider permission.
+Choose **I have permission** only if authorized, or **Skip source**. The
+decision is remembered for the running MCP server process. If a permitted
+source then requires login or SSO, the separate authentication handoff opens
+Chromium, waits for your sign-in and confirmation, and resumes the original
+tool call. See [human-assisted authentication](#human-assisted-authentication-local-desktop).
+
+### Codex
+
+In `~/.codex/config.toml`, add or replace the server entry:
+
+```toml
+[mcp_servers.job-insights]
+command = "make"
+args = ["--no-print-directory", "-C", "/absolute/path/to/mcp-job-insights", "run"]
+env = { JOB_INSIGHTS_BROWSER_AUTH = "1" }
+tool_timeout_sec = 300
+```
+
+Alternatively register the same launch command from the CLI; set the longer
+tool timeout in the resulting configuration if needed:
+
+```bash
+codex mcp add job-insights -- make --no-print-directory -C /absolute/path/to/mcp-job-insights JOB_INSIGHTS_BROWSER_AUTH=1 run
+codex mcp list
+```
+
+### Claude Code
+
+```bash
+claude mcp add --scope user --transport stdio job-insights -- make --no-print-directory -C /absolute/path/to/mcp-job-insights JOB_INSIGHTS_BROWSER_AUTH=1 run
+claude mcp list
+```
+
+Or merge the JSON entry below into your MCP configuration.
+
+### Cursor, Gemini CLI, and Claude Code (JSON)
+
+Merge the entry into `mcpServers` in `~/.cursor/mcp.json`, Gemini CLI's
+`~/.gemini/settings.json`, or Claude Code's user/project MCP configuration.
+
+```json
+{
+  "mcpServers": {
+    "job-insights": {
+      "command": "make",
+      "args": ["--no-print-directory", "-C", "/absolute/path/to/mcp-job-insights", "run"],
+      "env": { "JOB_INSIGHTS_BROWSER_AUTH": "1" }
+    }
+  }
+}
+```
+
+### VS Code
+
+Merge the entry into `servers` in `.vscode/mcp.json` or your user MCP
+configuration.
+
+```json
+{
+  "servers": {
+    "job-insights": {
+      "type": "stdio",
+      "command": "make",
+      "args": ["--no-print-directory", "-C", "/absolute/path/to/mcp-job-insights", "run"],
+      "env": { "JOB_INSIGHTS_BROWSER_AUTH": "1" }
+    }
+  }
+}
+```
+
+For another stdio client use the same command, arguments, and environment.
+Configure its tool timeout to allow up to 120 seconds for the permission
+prompt and up to 120 seconds for sign-in, plus research latency (at least
+300 seconds is recommended). Restart the MCP client/server after editing
+the configuration. If the Docker installation is already configured under
+`job-insights`, replace that entry rather than registering a duplicate.
+
+**Optional settings** (set in the MCP server environment, not in chat):
+
+| Setting | Native desktop default / purpose |
+|---|---|
+| `JOB_INSIGHTS_BROWSER_AUTH` | Set to `1` to enable interactive permission prompts and sign-in. |
+| `JOB_INSIGHTS_BLIND_PERMISSION` | Leave unset for first-use confirmation; `0` disables; explicit `1` attests prior written permission. |
+| `JOB_INSIGHTS_TRUEUP_PERMISSION` | Leave unset for first-use confirmation; `0` disables; explicit `1` attests prior written permission. |
+| `JOB_INSIGHTS_SEC_CONTACT_EMAIL` | Optional for startup; required for SEC EDGAR evidence. Use your real contact email. |
+| `JOB_INSIGHTS_CRUNCHBASE_API_KEY` | Only needed for an authorized Crunchbase API lookup. |
+
+**Alternative executable installation:** if you prefer an installed
+`job-insights` command rather than Make launching the server, install from
+the checkout with `uv tool install --python 3.12 --editable .`. Run
+`make install-browser` once from the checkout under the same OS account
+for desktop authentication; register `job-insights` with no arguments and
+`JOB_INSIGHTS_BROWSER_AUTH=1` in its environment. The Make launch above
+is preferred because its dependencies are automatic.
+
+</details>
+
 <details>
-<summary>Install from the MCP Registry</summary>
+<summary>Remote/package installation — MCP Registry and GHCR (headless)</summary>
 
 Find `io.github.sustainablenlp/mcp-job-insights` in the
 [official MCP Registry](https://registry.modelcontextprotocol.io/?q=mcp-job-insights).
-The listing provides a versioned GHCR image that runs locally over stdio.
-Start Docker on the machine where your agent runs. To pin another release,
-replace the image tag in the examples with a published version from the listing.
+The listing provides a versioned GHCR image; no source checkout or Python
+installation is needed. Start Docker **on the machine where the MCP client
+runs** (your laptop, a remote development machine, or a headless agent host).
+The client launches the image over stdio, not through an HTTP endpoint.
+This project does not currently publish a remotely hosted MCP URL.
+The Registry search/listing URL is for discovery, not an MCP server endpoint.
+
+Pull the published release if you want to install it before registration:
+
+```bash
+docker pull ghcr.io/sustainablenlp/mcp-job-insights:0.1.5
+```
+
+To pin another release, replace the image tag in the examples with a published
+version from the listing. New source-checkout changes become available to
+package users after the release workflow publishes them; use a release that
+includes the authentication and permission changes described here.
+
+**Headless limitation:** the published image does not include a graphical
+Chromium runtime. Do not enable `JOB_INSIGHTS_BROWSER_AUTH` in Docker or expect
+a browser on your laptop to open from a remote/headless MCP host. For interactive
+permission confirmation and SSO, use the native desktop installation instead.
+Headless Blind and TrueUp lookups require authorized explicit permission
+settings (see below), and genuine sign-in barriers return a source error or
+manual link rather than opening a browser.
 
 ### Codex
 
@@ -89,65 +244,35 @@ with **MCP: List Servers**.
 Use `docker` as the command and `run --rm -i ghcr.io/sustainablenlp/mcp-job-insights:0.1.5`
 as its arguments. Keep `-i` so the agent can communicate with the server over stdin.
 
-For SEC filings, set `JOB_INSIGHTS_SEC_CONTACT_EMAIL` in the client's
-environment and pass `-e JOB_INSIGHTS_SEC_CONTACT_EMAIL` before the image name.
-Headless operators with prior written provider permission can set
-`JOB_INSIGHTS_BLIND_PERMISSION=1` and/or `JOB_INSIGHTS_TRUEUP_PERMISSION=1`
-and pass the corresponding `-e` flag the same way. Native desktop operators
-can leave both settings unset and use first-use confirmation. For a source checkout,
-see [development setup](#development-setup) and the local instructions for
-[Claude Code](#use-in-claude-code-local-checkout) and [Codex](#use-in-codex).
+Blind and TrueUp are selected by default, but the headless image cannot ask
+for authorization. Without confirmed permission both remain manual sources.
+If you have prior written provider permission, set the corresponding value
+to `1` **on the MCP client host**. Explicit `0` disables that source.
+Pass values into Docker using `-e NAME` before the image name. SEC EDGAR
+also needs `JOB_INSIGHTS_SEC_CONTACT_EMAIL`; Crunchbase needs
+`JOB_INSIGHTS_CRUNCHBASE_API_KEY` only for its opt-in API lookup.
 
-</details>
+For example, an authorized headless Codex installation can use the following
+entry in `~/.codex/config.toml` on the agent host. **Include only the
+provider permission values for which you have prior written authorization**;
+leave them out if not authorized. Replace the SEC contact email with your
+own, or omit it and its corresponding Docker flag if SEC lookup is not needed.
 
-<details>
-<summary>Install from a local checkout without Docker</summary>
-
-From the repository root, install the `job-insights` command with Python 3.12:
-
-```bash
-uv tool install --python 3.12 --editable .
+```toml
+[mcp_servers.job-insights]
+command = "docker"
+args = ["run", "--rm", "-i", "-e", "JOB_INSIGHTS_BLIND_PERMISSION", "-e", "JOB_INSIGHTS_TRUEUP_PERMISSION", "-e", "JOB_INSIGHTS_SEC_CONTACT_EMAIL", "ghcr.io/sustainablenlp/mcp-job-insights:0.1.5"]
+env = { JOB_INSIGHTS_BLIND_PERMISSION = "1", JOB_INSIGHTS_TRUEUP_PERMISSION = "1", JOB_INSIGHTS_SEC_CONTACT_EMAIL = "your-real-contact@example.com" }
+tool_timeout_sec = 300
 ```
 
-The installed command uses this checkout, so keep it at the same path. If your
-agent can’t find `job-insights`, use the full executable path in the directory
-printed by `uv tool dir --bin`.
-
-**Codex, Claude Code, and Gemini CLI** — run the command for your agent:
-
-```bash
-codex mcp add job-insights -- job-insights
-claude mcp add --scope user --transport stdio job-insights -- job-insights
-gemini mcp add --scope user --transport stdio job-insights job-insights
-```
-
-**Cursor** — merge this entry into `mcpServers` in `~/.cursor/mcp.json`
-or your project's `.cursor/mcp.json`. The same entry works in Gemini CLI's
-`settings.json` if you prefer editing the config file.
-
-```json
-{
-  "mcpServers": {
-    "job-insights": { "command": "job-insights", "args": [] }
-  }
-}
-```
-
-**VS Code** — merge this entry into `servers` in `.vscode/mcp.json` or your
-editor-managed user MCP configuration:
-
-```json
-{
-  "servers": {
-    "job-insights": { "type": "stdio", "command": "job-insights", "args": [] }
-  }
-}
-```
-
-**Other coding agents** — add a stdio server with command `job-insights`
-and no arguments. Set any optional provider variables in your agent's server
-environment. If you already configured the Docker install under the same name,
-replace that entry with the local command.
+For Claude Code, Cursor, Gemini CLI, VS Code, and other stdio clients, use the
+same Docker arguments and corresponding server environment values in their
+configuration. Remove both the `-e NAME` argument pair and the environment
+value for a setting you do not need. Do not forward credentials in agent chat
+or commit API keys to a project configuration file. Restart the MCP server
+after changing its environment. If a source requires sign-in, use the native
+desktop MCP installation or the returned manual link.
 
 </details>
 
@@ -502,7 +627,8 @@ If using an installed `job-insights` command instead, run
    cancelled handoff is not retried within that tool call.
 4. If later topics in the same call need sign-in, the temporary provider browser
    context retains the login, but you must confirm each requested page again.
-   The handoff has a 120-second total deadline per tool call. Browser contexts
+   The authentication handoff has a 120-second total deadline per tool call
+   (the first-use permission prompt has its own 120-second deadline). Browser contexts
    close when the call completes or fails; a new tool call may require login.
 
 No password, MFA code, cookie, storage export, browser profile or authenticated
@@ -598,7 +724,7 @@ the v1 FastMCP API. Resolve and install dependencies through `uv`; use
 Register this server:
 
 ```bash
-claude mcp add --scope user job-insights -- /path/to/mcp-job-insights/.venv/bin/python /path/to/mcp-job-insights/server/server.py
+claude mcp add --scope user --transport stdio job-insights -- make --no-print-directory -C /absolute/path/to/mcp-job-insights JOB_INSIGHTS_BROWSER_AUTH=1 run
 ```
 
 Register the free Levels.fyi server separately:
@@ -617,8 +743,9 @@ Or in `~/.claude.json` / `.mcp.json`, together with Levels.fyi (M1):
 {
   "mcpServers": {
     "job-insights": {
-      "command": "/path/to/mcp-job-insights/.venv/bin/python",
-      "args": ["/path/to/mcp-job-insights/server/server.py"]
+      "command": "make",
+      "args": ["--no-print-directory", "-C", "/absolute/path/to/mcp-job-insights", "run"],
+      "env": { "JOB_INSIGHTS_BROWSER_AUTH": "1" }
     },
     "levels-fyi": {
       "type": "http",
@@ -643,8 +770,10 @@ In `~/.codex/config.toml`:
 
 ```toml
 [mcp_servers.job-insights]
-command = "/path/to/mcp-job-insights/.venv/bin/python"
-args = ["/path/to/mcp-job-insights/server/server.py"]
+command = "make"
+args = ["--no-print-directory", "-C", "/absolute/path/to/mcp-job-insights", "run"]
+env = { JOB_INSIGHTS_BROWSER_AUTH = "1" }
+tool_timeout_sec = 300
 
 [mcp_servers.levels-fyi]
 url = "https://mcp.levels.fyi/"
