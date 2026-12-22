@@ -33,7 +33,12 @@ class LayoffResearch:
             ),
             ("SEC EDGAR", EDGAR_URL, edgar_filings, EDGAR_COVERAGE, None),
         ]
-        trueup_enabled = trueup_permitted()
+        trueup_failure = None
+        try:
+            trueup_enabled = trueup_permitted()
+        except SourceAccessError as exc:
+            trueup_enabled = False
+            trueup_failure = str(exc)
         if trueup_enabled:
             sources.append(("TrueUp", TRUEUP_URL, trueup_layoffs, TRUEUP_COVERAGE, self._http))
         events: list[dict[str, Any]] = []
@@ -58,7 +63,8 @@ class LayoffResearch:
         if not trueup_enabled:
             statuses.append({
                 "source": "TrueUp", "browser_fallback_url": TRUEUP_URL,
-                "coverage": TRUEUP_COVERAGE, "status": "browser_only", "note": TRUEUP_PERMISSION_NOTE,
+                "coverage": TRUEUP_COVERAGE, "status": "unavailable" if trueup_failure else "browser_only",
+                "note": trueup_failure or TRUEUP_PERMISSION_NOTE,
             })
         events.sort(key=lambda row: row["date"], reverse=True)
         return {

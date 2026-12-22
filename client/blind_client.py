@@ -52,6 +52,7 @@ BLOCKED_MESSAGE = (
 PERMISSION_MESSAGE = (
     f"Blind access requires Teamblind permission. Confirm prior written permission in the local "
     f"browser prompt, or set {BLIND_PERMISSION_ENV}=1 only if authorized. "
+    "For native local authentication, register make run in your MCP client and use check_browser_handoff. "
     "Use get_company_topics for offline browser links."
 )
 TOPIC_POST_LINKS = "article a[href^='/post/']"
@@ -64,7 +65,10 @@ ACCESS_PAGE_LABEL = re.compile(
 
 def blind_requests_enabled() -> bool:
     """Return whether the operator has confirmed permission for Blind requests."""
-    return source_permitted(BLIND_PERMISSION_ENV, "Teamblind")
+    try:
+        return source_permitted(BLIND_PERMISSION_ENV, "Teamblind")
+    except BrowserAuthError as exc:
+        raise BlindAuthenticationRequired(f"Blind permission prompt failed: {exc}") from exc
 
 
 def _significant_tokens(text: str) -> list[str]:

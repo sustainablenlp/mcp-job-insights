@@ -70,7 +70,7 @@ def test_no_desktop_scope_does_not_assume_permission(monkeypatch):
     assert source_permissions._decisions == {}
 
 
-@pytest.mark.parametrize("decision,expected", [("confirm", True), ("cancel", False), ("closed", False)])
+@pytest.mark.parametrize("decision,expected", [("confirm", True), ("cancel", False), ("closed", None)])
 def test_confirmation_is_offline_and_never_visits_provider(monkeypatch, decision, expected):
     import playwright.sync_api
 
@@ -83,7 +83,11 @@ def test_confirmation_is_offline_and_never_visits_provider(monkeypatch, decision
     page.evaluate.return_value = decision
     handoff = browser_auth.BrowserHandoff()
     try:
-        assert handoff.confirm_permission("TrueUp") == expected
+        if expected is None:
+            with pytest.raises(browser_auth.BrowserAuthError, match="closed"):
+                handoff.confirm_permission("TrueUp")
+        else:
+            assert handoff.confirm_permission("TrueUp") == expected
         browser.new_context.assert_called_once_with(
             offline=True, accept_downloads=False, service_workers="block"
         )
@@ -131,3 +135,54 @@ def test_default_confirmation_precedes_provider_access(monkeypatch, tmp_path, an
         finally:
             blind.close()
     assert events == (["Teamblind", "blind robots", "Blind sign-in offer", "TrueUp", "trueup fetch"] if answer else ["Teamblind", "TrueUp"])
+
+
+@pytest.mark.parametrize("check,env", [
+    (blind_requests_enabled, BLIND_PERMISSION_ENV),
+    (trueup_permitted, TRUEUP_PERMISSION_ENV),
+])
+def test_prompt_failure_is_not_remembered_as_denial(monkeypatch, check, env):
+    prompt = Mock(side_effect=[browser_auth.BrowserAuthError("Chrome could not open."), True])
+    monkeypatch.setattr(browser_auth.BrowserHandoff, "_offline_choice", prompt)
+    with browser_auth.browser_auth_scope():
+        for _ in range(2):
+            with pytest.raises(RuntimeError, match="permission prompt failed: Chrome could not open"):
+                check()
+    assert prompt.call_count == 1
+    assert env not in source_permissions._decisions
+    with browser_auth.browser_auth_scope():
+        # A new tool call can prompt again; the first failure was not a denial.
+        # The mock must return the actual confirmation decision string.
+        prompt.side_effect = None
+        prompt.return_value = "confirm"
+        assert check()
+    assert prompt.call_count == 2
+
+
+def test_failed_permission_prompt_is_reported_in_report_and_no_provider_requested(monkeypatch, tmp_path):
+    from client.blind_client import BlindClient
+    from job_insights.culture import CultureResearch
+    from job_insights.layoffs import LayoffResearch
+    from client.layoff_http import SourceAccessError
+
+    monkeypatch.setattr(browser_auth.BrowserHandoff, "_offline_choice",
+                        Mock(side_effect=browser_auth.BrowserAuthError("Local Chrome unavailable.")))
+    blind = BlindClient(tmp_path)
+    blind._request = Mock(side_effect=AssertionError("Blind provider request attempted"))
+    try:
+        with browser_auth.browser_auth_scope():
+            result = CultureResearch(blind).culture_reviews("Acme", 1)
+        assert result["sources"][0]["status"] == "blocked"
+        assert "Local Chrome unavailable" in result["sources"][0]["note"]
+        blind._request.assert_not_called()
+    finally:
+        blind.close()
+    http = Mock()
+    http.fetch.side_effect = SourceAccessError("No public reports available.")
+    monkeypatch.delenv("JOB_INSIGHTS_SEC_CONTACT_EMAIL", raising=False)
+    with browser_auth.browser_auth_scope():
+        result = LayoffResearch(http).layoff_history("Acme")
+    trueup = next(source for source in result["sources"] if source["source"] == "TrueUp")
+    assert trueup["status"] == "unavailable"
+    assert "Local Chrome unavailable" in trueup["note"]
+    assert all("trueup.io" not in str(call) for call in http.fetch.call_args_list)

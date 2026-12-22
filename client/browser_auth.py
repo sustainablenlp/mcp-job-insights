@@ -14,6 +14,7 @@ from html import escape
 import os
 import re
 import threading
+import sys
 import time
 from urllib.parse import unquote, urlsplit
 
@@ -186,6 +187,7 @@ class BrowserHandoff:
         self._contexts = {}
         self._failed_hosts = set()
         self._sign_in_choices: dict[str, bool] = {}
+        self._permission_failures: dict[str, str] = {}
         self._deadline = None
 
     def _start_browser(self, sync_playwright) -> None:
@@ -234,6 +236,8 @@ class BrowserHandoff:
 
     def confirm_permission(self, provider: str) -> bool:
         """Ask for prior provider authorization in an offline local window."""
+        if provider in self._permission_failures:
+            raise BrowserAuthError(self._permission_failures[provider])
         try:
             return self._offline_choice(
                 '<title>Job Insights — source permission</title>'
@@ -249,8 +253,26 @@ class BrowserHandoff:
                 '<button onclick="document.body.dataset.decision=\'cancel\'">Skip source</button></main>',
                 {"confirm", "cancel"},
             ) == "confirm"
-        except BrowserAuthError:
-            return False
+        except BrowserAuthError as exc:
+            # A failed or closed window is not a human permission decision.
+            # Fail closed for this tool call but do not persist a denial.
+            self._permission_failures[provider] = str(exc)
+            raise
+
+    def check_prompt(self) -> None:
+        """Verify the local desktop prompt without requesting source permission."""
+        decision = self._offline_choice(
+            '<title>Job Insights — browser diagnostic</title>'
+            '<main style="font:18px system-ui;max-width:720px;margin:60px auto">'
+            '<h1>Local browser handoff test</h1>'
+            '<p>This offline diagnostic does not visit any website, sign in, or grant source permission. '
+            'Click Continue if you can see this window.</p>'
+            '<button onclick="document.body.dataset.decision=\'continue\'">Continue</button> '
+            '<button onclick="document.body.dataset.decision=\'cancel\'">Cancel</button></main>',
+            {"continue", "cancel"},
+        )
+        if decision != "continue":
+            raise BrowserAuthError("Local browser diagnostic cancelled.")
 
     def offer_sign_in(self, policy: BrowserAuthPolicy) -> bool:
         """Offer authenticated research before opening the source's evidence page."""
@@ -441,12 +463,53 @@ def confirm_source_permission(provider: str) -> bool | None:
 
 
 
-if __name__ == "__main__":
-    import sys
+def handoff_status(*, interactive: bool = False) -> dict[str, object]:
+    """Report the MCP process's real browser configuration, not the agent's browser."""
+    enabled = os.getenv(BROWSER_AUTH_ENV) == "1"
+    channel = os.getenv(BROWSER_CHANNEL_ENV, DEFAULT_BROWSER_CHANNEL)
+    result: dict[str, object] = {
+        "source": "job-insights local browser handoff",
+        "enabled": enabled,
+        "browser_channel": channel if channel in {"chrome", "chromium"} else "invalid",
+        "platform": sys.platform,
+        "status": "configured" if enabled else "disabled",
+        "provider_requests": 0,
+    }
+    if not enabled:
+        result["note"] = (
+            "This MCP process is noninteractive. Use the native desktop Make launch "
+            "(make run) instead of Docker/remote stdio, and restart your MCP client."
+        )
+    elif channel not in {"chrome", "chromium"}:
+        result.update(status="unavailable", note=f"{BROWSER_CHANNEL_ENV} must be chrome or chromium.")
+    elif interactive:
+        scoped = _active.get()
+        session = scoped if scoped is not None else BrowserHandoff()
+        try:
+            session.check_prompt()
+        except BrowserAuthError as exc:
+            result.update(status="unavailable", note=str(exc))
+        else:
+            result.update(status="ready", note="The operator confirmed the offline local browser prompt.")
+        finally:
+            if scoped is None:
+                session.close()
+    else:
+        result["note"] = "Configured only; call check_browser_handoff(interactive=True) to verify the headed local window."
+    return result
 
-    if sys.argv[1:] != ["--check-browser"]:
-        raise SystemExit("Usage: python -m client.browser_auth --check-browser")
-    try:
-        check_browser()
-    except (BrowserAuthError, ImportError) as exc:
-        raise SystemExit(str(exc)) from None
+
+if __name__ == "__main__":
+    if sys.argv[1:] == ["--check-browser"]:
+        try:
+            check_browser()
+        except (BrowserAuthError, ImportError) as exc:
+            raise SystemExit(str(exc)) from None
+    elif sys.argv[1:] == ["--check-handoff"]:
+        import json
+        result = handoff_status(interactive=True)
+        print(json.dumps(result, indent=2))
+        if result["status"] != "ready":
+            raise SystemExit(1)
+    else:
+        raise SystemExit("Usage: python -m client.browser_auth --check-browser | --check-handoff")

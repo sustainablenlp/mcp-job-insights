@@ -6,7 +6,7 @@ from datetime import date, datetime
 
 from bs4 import BeautifulSoup, Tag
 
-from client.browser_auth import BrowserAuthPolicy
+from client.browser_auth import BrowserAuthError, BrowserAuthPolicy
 from client.layoff_http import LayoffHTTP, SourceAccessError
 from client.source_permissions import source_permitted
 
@@ -28,7 +28,10 @@ _HEADINGS = ["h1", "h2", "h3", "h4", "h5", "h6"]
 
 def trueup_permitted() -> bool:
     """Only the operator can attest prior provider permission, not a tool argument."""
-    return source_permitted(TRUEUP_PERMISSION_ENV, "TrueUp")
+    try:
+        return source_permitted(TRUEUP_PERMISSION_ENV, "TrueUp")
+    except BrowserAuthError as exc:
+        raise SourceAccessError(f"TrueUp permission prompt failed: {exc}") from exc
 
 
 def trueup_layoffs(company: str, http: LayoffHTTP) -> list[dict]:

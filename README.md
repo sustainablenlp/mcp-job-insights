@@ -37,8 +37,11 @@ Register the Make-based stdio command in your MCP client instead of starting
 the server in a separate terminal. Replace the example path with the actual
 absolute path to your checkout. Ensure the client can find `make`, `uv`,
 and Python 3.12 on its PATH (or use the full executable path/Make overrides).
-With `JOB_INSIGHTS_BROWSER_AUTH=1`, `make run` checks installed Google Chrome
-headlessly before starting the MCP server. The actual permission/sign-in
+Native `make run` enables browser authentication by default and checks installed
+Google Chrome headlessly before starting the MCP server. Set
+`JOB_INSIGHTS_BROWSER_AUTH=0` explicitly for a headless Make launch.
+The Docker image and direct Python/installed executable remain noninteractive
+unless explicitly configured. The actual permission/sign-in
 windows use installed Chrome, not Playwright's bundled test Chromium.
 No browser installer modifies your system Chrome or opens your existing
 signed-in profile. If you prefer bundled Chromium, explicitly set
@@ -57,7 +60,10 @@ that provider public-only for the call. See [human-assisted authentication](#hum
 
 ### Codex
 
-In `~/.codex/config.toml`, add or replace the server entry:
+In `~/.codex/config.toml`, add or replace the server entry. Use the **absolute
+path to the native checkout on your Mac**, not a Docker command or cloud browser
+tool. The checkout must include these changes (check your branch and pull
+the latest commit, or use the merged release).
 
 ```toml
 [mcp_servers.job-insights]
@@ -68,12 +74,25 @@ tool_timeout_sec = 420
 ```
 
 Alternatively register the same launch command from the CLI; set the longer
-tool timeout in the resulting configuration if needed:
+tool timeout in the resulting configuration if needed. If an entry with the
+same name already exists, edit it rather than adding a duplicate:
 
 ```bash
 codex mcp add job-insights -- make --no-print-directory -C /absolute/path/to/mcp-job-insights JOB_INSIGHTS_BROWSER_AUTH=1 run
 codex mcp list
 ```
+
+**Verify the registration before starting a new Codex session.** Run
+`codex mcp get job-insights` or inspect the effective configuration.
+The command should be `make`, not `docker`, and the checkout path should be
+the one containing the current PR/release. Restart Codex after changes;
+`/mcp` in an interactive session can show connected tools.
+
+Use Codex normally: ask for company research, without requesting a browser
+or sign-in separately. The MCP server's initialization instructions and tool
+descriptions direct the agent to call the evidence tools directly and wait for
+the automatic local Chrome prompt. The MCP server cannot show a prompt if
+the agent never invokes an evidence tool.
 
 ### Claude Code
 
@@ -130,7 +149,7 @@ the configuration. If the Docker installation is already configured under
 
 | Setting | Native desktop default / purpose |
 |---|---|
-| `JOB_INSIGHTS_BROWSER_AUTH` | Set to `1` to enable interactive permission prompts and sign-in. |
+| `JOB_INSIGHTS_BROWSER_AUTH` | Native `make run` defaults to `1`; set `0` for noninteractive use. Direct executable/Docker default to noninteractive. |
 | `JOB_INSIGHTS_BROWSER_CHANNEL` | Defaults to `chrome` (installed Google Chrome); explicitly choose `chromium` for bundled Playwright Chromium. |
 | `JOB_INSIGHTS_BLIND_PERMISSION` | Leave unset for first-use confirmation; `0` disables; explicit `1` attests prior written permission. |
 | `JOB_INSIGHTS_TRUEUP_PERMISSION` | Leave unset for first-use confirmation; `0` disables; explicit `1` attests prior written permission. |
@@ -334,6 +353,7 @@ needed for local startup.
 
 | Tool | Source | What it does |
 |---|---|---|
+| `check_browser_handoff(interactive=False)` | Local MCP runtime | Diagnose whether local browser handoff is configured; optional offline headed prompt test. |
 | `search_blind(company, topic, limit)` | Blind (public pages) | **M0 implemented.** One topic for one company. Topics cover all 10 areas below. |
 | `search_reddit(query, limit=10, subreddit=None, sort="relevance")` | Approved Reddit API or manual link | Search public posts by keyword, optionally within a subreddit. Returns source links and bounded excerpts, or explicit access status. |
 | `get_company_topics(company)` | Blind | **M0 implemented.** Builds candidate topic URLs offline, without verifying that the pages exist. |
@@ -629,16 +649,55 @@ does not support the endpoint, use the manual search link. See Reddit's
 
 ## Human-assisted authentication (local desktop)
 
+### Troubleshoot the local browser
+
+`make run` is the MCP stdio launch command, **not a terminal REPL**.
+It reads newline-delimited JSON-RPC from its MCP client. Typing an empty line
+produces a JSON-RPC parsing error in older versions; the current server rejects
+interactive terminal launch with a clearer message. Stop any manually launched
+server with Ctrl-C and let the coding agent start its own process.
+
+From the native checkout, run a standalone offline diagnostic instead:
+
+```bash
+make check-browser-handoff
+```
+
+A local Chrome window displays **Local browser handoff test**. Click Continue.
+The command reports `status: ready` if the headed window worked; it neither
+contacts Blind/TrueUp nor grants permission. If the test fails, its message
+describes the local browser error. The same diagnostic is available inside
+the coding agent as `check_browser_handoff(interactive=True)` on the
+`job-insights` MCP server. Call it with no arguments for noninteractive
+configuration status (`configured` is not proof of a functioning desktop;
+`disabled` indicates a noninteractive MCP process). This tests the actual MCP
+process, not an unrelated coding-agent browser host. If the MCP tool is missing,
+check the registered executable, checkout version and whether Codex was restarted.
+
+If an agent reports a browser-host error but no `job-insights` tool was invoked,
+ask it to use the MCP tool, not its standalone browser tool. The server
+publishes instructions directing the agent to call the evidence tools directly;
+it cannot control the agent's choice of tools. Verify the raw MCP response
+and its provider-specific note when diagnosing a failed login. A first-use
+authorization failure (e.g. Chrome unavailable, closed window, timeout) is
+reported as an error and is not saved as an explicit permission denial.
+Only an actual Skip decision is remembered. Retry in a new MCP call after fixing
+the local issue; never use browser automation to bypass provider restrictions.
+
+### Authentication flow
+
 Every evidence-retrieval tool call for a registered, permitted HTML source
 (Blind, TrueUp, MyVisaJobs and Indiana WARN) offers sign-in before retrieving
 evidence (including cached public results), once per provider per call.
 The server pauses and asks the operator to authenticate in headed Google Chrome (or explicitly selected bundled Chromium).
-Browser authentication is opt-in; sign-in alone does not grant permission for
-automated collection. Set the following only when you have permission to collect the
-requested evidence from the provider:
+Browser authentication is enabled by default for native `make run`, while direct
+executable/Docker use requires explicit opt-in on a graphical desktop.
+Sign-in alone does not grant permission for automated collection.
+Set source permission attestations only when authorized:
 
 - `JOB_INSIGHTS_BROWSER_AUTH=1` enables the provider-neutral human handoff for all
   registered sources (currently Blind, MyVisaJobs, Indiana WARN and TrueUp).
+  Native `make run` defaults to this setting; `0` disables prompts.
 - Blind and TrueUp are **selected by default**; leave the two permission
   environment variables unset on a native desktop. The first use of each
   source opens a local, offline authorization prompt **before** accessing the
@@ -740,7 +799,8 @@ its six-hour response cache under `~/.cache/job-insights` by default. Set
 | `make venv` | Create or validate the Python 3.12 virtual environment. |
 | `make resolve-requirements` | Sync the committed `requirements.txt` into the environment with uv. `make setup`, `make install`, and `make update-requirements` also sync it. |
 | `make` or `make tests` | Sync dependencies and run the offline unit and MCP stdio integration suites. `make test` is an alias. |
-| `make run` | Sync dependencies and start the local MCP server over stdio; with `JOB_INSIGHTS_BROWSER_AUTH=1`, prepare the selected browser first. |
+| `make run` | MCP client launch command: sync dependencies, prepare the selected browser (enabled by default), start stdio. Explicit `JOB_INSIGHTS_BROWSER_AUTH=0` skips browser preparation. |
+| `make check-browser-handoff` | Manually test the headed local browser with an offline Continue prompt. No provider requests or credentials. |
 | `make install-browser` | Check installed Google Chrome headlessly (default), or install bundled Chromium when `JOB_INSIGHTS_BROWSER_CHANNEL=chromium`. |
 | `make unit` / `make integration` | Run `tests/unit/` or `tests/integration/` separately. |
 | `make e2e` | Run the smoke test against public Blind pages with Teamblind permission and `JOB_INSIGHTS_BLIND_PERMISSION=1`. |

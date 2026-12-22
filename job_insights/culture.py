@@ -32,6 +32,7 @@ class CultureResearch:
     def culture_reviews(self, company: str, max_posts_per_area: int) -> dict[str, Any]:
         """Return evidence and access status independently for each area."""
         topics = {}
+        skip_status = "browser_only"
         try:
             topics = {
                 row["topic"]: row["url"] for row in self._blind.get_company_topics(company)
@@ -39,14 +40,18 @@ class CultureResearch:
         except ValueError:
             blind_skip = "This company name cannot be mapped to a Blind topic URL."
         else:
-            blind_skip = None if blind_requests_enabled() else PERMISSION_MESSAGE
+            try:
+                blind_skip = None if blind_requests_enabled() else PERMISSION_MESSAGE
+            except BlindError as exc:
+                blind_skip = str(exc)
+                skip_status = "blocked" if isinstance(exc, BlindBlocked) else "unavailable"
 
         areas = {}
         for topic in CULTURE_AREAS:
             url = topics.get(topic)
             if blind_skip or not url:
                 areas[topic] = {
-                    "status": "browser_only",
+                    "status": skip_status,
                     "source_url": url or BLIND_URL,
                     "posts": [],
                     "note": blind_skip or "No public Blind topic URL is available.",

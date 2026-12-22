@@ -93,7 +93,9 @@ window asks the operator to confirm prior written provider permission on first
 use, before requests or cached evidence. Decisions are process-local and
 independent by provider. Explicit `0` disables a provider; explicit `1` is an
 operator attestation for authorized headless/noninteractive use. Missing scope,
-decline or timeout fails closed. No consent is persisted to disk.
+decline or timeout fails closed. A first-use Chrome error, closed prompt or
+timeout is an explicit source error, not a remembered denial; failure is
+memoized only for the current tool call. No consent is persisted to disk.
 The source client first verifies its normal permission and robots policy.
 All registered HTML adapters call `read_preferred_authenticated` before reading
 public evidence or its cache (TrueUp and Indiana WARN through the shared
@@ -112,8 +114,15 @@ Each tool-call scope owns a temporary headed Google Chrome instance by default
 (Playwright launches the installed stable Chrome channel). `JOB_INSIGHTS_BROWSER_CHANNEL=chromium`
 explicitly selects the bundled browser instead. No default user profile is
 attached and a failed Chrome launch does not silently switch channels.
+Native `make run` enables browser auth by default; explicit `0` opts out.
+Direct Python and Docker remain noninteractive by default.
 The Make dependency checks installed Chrome headlessly or provisions bundled
-Chromium, without visiting any website. The scope owns isolated
+Chromium, without visiting any website. The separate
+`make check-browser-handoff` and MCP `check_browser_handoff(interactive=True)`
+diagnostics test the headed offline local prompt without touching a provider
+or confirming permission. The MCP server rejects interactive terminal stdin;
+its initialize instructions guide agents to use evidence tools directly rather
+than their own browser host, which is a separate capability. The scope owns isolated
 provider contexts. A separate control window prompts the operator to sign in
 in the research window and confirm Continue or Cancel, with a bounded deadline.
 After Continue the provider context goes offline, other pages close, and the

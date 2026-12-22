@@ -15,6 +15,7 @@ from mcp.client.stdio import stdio_client
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 SERVER_PATH = REPOSITORY_ROOT / "server" / "server.py"
 EXPECTED_TOOLS = {
+    "check_browser_handoff",
     "company_profile",
     "culture_reviews",
     "deep_dive_company",
@@ -45,6 +46,7 @@ def test_stdio_lists_tools_and_calls_local_topic_api() -> None:
     with tempfile.TemporaryDirectory(prefix="job-insights-cache-") as cache_dir:
         environment = os.environ.copy()
         environment["JOB_INSIGHTS_CACHE_DIR"] = cache_dir
+        environment["JOB_INSIGHTS_BROWSER_AUTH"] = "0"
         environment["JOB_INSIGHTS_BLIND_PERMISSION"] = "0"
         environment["JOB_INSIGHTS_TRUEUP_PERMISSION"] = "0"
         environment["JOB_INSIGHTS_REDDIT_PERMISSION"] = "0"
@@ -60,7 +62,14 @@ def test_stdio_lists_tools_and_calls_local_topic_api() -> None:
 async def _check_stdio(parameters: StdioServerParameters) -> None:
     async with stdio_client(parameters) as (read_stream, write_stream):
         async with ClientSession(read_stream, write_stream) as session:
-            await session.initialize()
+            initialized = await session.initialize()
+            assert "use the job-insights research tools directly" in initialized.instructions
+            assert "separate browser" in initialized.instructions
+            diagnostic = await session.call_tool("check_browser_handoff", {})
+            assert not diagnostic.isError
+            assert diagnostic.structuredContent["enabled"] is False
+            assert diagnostic.structuredContent["status"] == "disabled"
+            assert diagnostic.structuredContent["provider_requests"] == 0
             tools = await session.list_tools()
             assert {tool.name for tool in tools.tools} == EXPECTED_TOOLS
             for tool in tools.tools:

@@ -2,6 +2,8 @@
 
 ## Current state
 
+- Native `make run` now defaults to browser handoff, with explicit headless opt-out. MCP initialization instructions direct clients to call the source tools directly; a new offline browser diagnostic verifies the actual MCP host, and terminal stdin is rejected clearly instead of parsing blank lines. Failed first-use permission prompts are surfaced and not persisted as denials. Offline verification: 193 unit tests and 1 stdio integration test passed. Live Mac/Codex verification remains pending.
+
 - All registered HTML evidence sources (Blind, TrueUp, MyVisaJobs, Indiana WARN) now offer sign-in before retrieval or public cache access after permission/robots checks. Choices are per provider per call; decline stays public-only and cancel/failure stops that provider without fallback. Offline topic listing never prompts.
 
 - Added `search_reddit` via approved, compatible OAuth API access with a manual link when unconfigured, no browser scraping or post cache. Documented native and headless settings and legacy API migration. Offline verification: 183 unit tests and 1 MCP integration test passed; live authenticated provider and API access remains unverified.

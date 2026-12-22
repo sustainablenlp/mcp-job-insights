@@ -676,3 +676,56 @@ def test_registered_html_does_not_retry_or_fallback_after_failed_auth_or_public_
     offer.assert_called_once()
     assert requests == (["/robots.txt"] if accept else ["/robots.txt", "/report", "/report"])
     assert rendered.call_count == int(accept)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("enabled,channel,interactive,expected", [
+    ("0", "chrome", True, "disabled"),
+    ("1", "chrome", False, "configured"),
+    ("1", "chrome", True, "ready"),
+    ("1", "chromium", True, "ready"),
+    ("1", "invalid", True, "unavailable"),
+])
+def test_handoff_diagnostic_is_offline(monkeypatch, enabled, channel, interactive, expected):
+    from unittest.mock import Mock
+    from client import browser_auth
+
+    monkeypatch.setenv("JOB_INSIGHTS_BROWSER_AUTH", enabled)
+    monkeypatch.setenv("JOB_INSIGHTS_BROWSER_CHANNEL", channel)
+    choice = Mock(return_value="continue")
+    monkeypatch.setattr(browser_auth.BrowserHandoff, "_offline_choice", choice)
+    result = browser_auth.handoff_status(interactive=interactive)
+    assert result["status"] == expected
+    assert result["provider_requests"] == 0
+    if expected == "ready":
+        choice.assert_called_once()
+        assert "does not visit any website" in choice.call_args.args[0]
+    else:
+        choice.assert_not_called()
+
+
+@pytest.mark.unit
+def test_handoff_diagnostic_reports_prompt_failure(monkeypatch):
+    from unittest.mock import Mock
+    from client import browser_auth
+
+    monkeypatch.setenv("JOB_INSIGHTS_BROWSER_AUTH", "1")
+    monkeypatch.setattr(browser_auth.BrowserHandoff, "check_prompt",
+                        Mock(side_effect=browser_auth.BrowserAuthError("Could not display local window.")))
+    result = browser_auth.handoff_status(interactive=True)
+    assert result["status"] == "unavailable"
+    assert result["note"] == "Could not display local window."
+    assert result["provider_requests"] == 0
+
+
+@pytest.mark.unit
+def test_main_rejects_interactive_terminal_instead_of_parsing_blank_lines(monkeypatch):
+    from unittest.mock import Mock
+    from server import server
+
+    monkeypatch.setattr(server.sys.stdin, "isatty", lambda: True)
+    start = Mock()
+    monkeypatch.setattr(server.mcp, "run", start)
+    with pytest.raises(SystemExit, match="make check-browser-handoff"):
+        server.main()
+    start.assert_not_called()

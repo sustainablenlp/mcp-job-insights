@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import asyncio
+import logging
+import sys
 import threading
 from typing import Any
 
 from mcp.server.fastmcp import FastMCP
 
-from client.browser_auth import browser_auth_scope
+from client.browser_auth import browser_auth_scope, handoff_status
 
 from job_insights import JobInsightsAPI
 from job_insights.api import DEFAULT_POSTS_PER_AREA
@@ -16,8 +18,23 @@ from job_insights.api import DEFAULT_POSTS_PER_AREA
 SERVER_NAME = "job-insights"
 DEFAULT_POST_LIMIT = 10
 
-mcp = FastMCP(SERVER_NAME)
+SERVER_INSTRUCTIONS = (
+    "For company/job research involving Blind, TrueUp or other registered HTML sources, use "
+    "the job-insights research tools directly (search_blind, culture_reviews, research_company, "
+    "deep_dive_company, read_blind_post, layoff_history, visa_sponsorship or green_card_sponsorship). "
+    "Do not first ask the user to request sign-in or try the coding agent's separate browser tools. "
+    "If native browser authentication is enabled, the MCP server itself automatically opens the "
+    "local Chrome access-choice prompt after permission and robots checks and waits for the "
+    "operator's sign-in/public-only decision. Let the tool call finish; do not start a second "
+    "browser session. If access fails, report the exact source status and note; do not bypass "
+    "permission or robots denials or claim the user signed in. "
+    "Use check_browser_handoff to diagnose the MCP process; interactive=True opens an offline "
+    "local Chrome test with no website access. For a company report, use the relevant evidence "
+    "tools rather than only listing offline links. API and manual-only sources use their own access rules."
+)
+mcp = FastMCP(SERVER_NAME, instructions=SERVER_INSTRUCTIONS)
 api = JobInsightsAPI()
+logger = logging.getLogger(__name__)
 _research_lock = threading.Lock()
 
 
@@ -25,6 +42,8 @@ def _browser_research(operation, cancelled, *args, **kwargs):
     # Keep synchronous Playwright on one worker thread; never read MCP stdin.
     # Serialize access to the shared source clients and local browser prompt.
     with _research_lock, browser_auth_scope(cancelled):
+        logger.info("Job Insights MCP tool: %s (local browser handoff enabled: %s)",
+                    operation.__name__, handoff_status()["enabled"])
         if cancelled.is_set():
             raise RuntimeError("MCP tool call cancelled.")
         return operation(*args, **kwargs)
@@ -40,6 +59,14 @@ async def _research(operation, *args, **kwargs):
 
 
 @mcp.tool()
+async def check_browser_handoff(interactive: bool = False) -> dict[str, object]:
+    """Diagnose the job-insights MCP server (not the agent browser). If interactive, wait for human confirmation in an offline local Chrome window without visiting a provider or granting permission."""
+    if interactive:
+        return await _research(handoff_status, interactive=True)
+    return handoff_status()
+
+
+@mcp.tool()
 async def get_company_topics(company: str) -> list[dict[str, str]]:
     """List the 10 known Blind topic page URLs for a company; makes no network request."""
     return await _research(api.get_company_topics, company)
@@ -49,7 +76,7 @@ async def get_company_topics(company: str) -> list[dict[str, str]]:
 async def search_blind(
     company: str, topic: str, limit: int = DEFAULT_POST_LIMIT
 ) -> list[dict[str, Any]]:
-    """Search one permitted Blind topic; local calls offer sign-in or public-only evidence first. Never calls Blind /search/."""
+    """Search one permitted Blind topic. Call this directly for Blind research: the native MCP server automatically opens its own local Chrome sign-in/public-only prompt after permission and robots checks. Wait for the tool; do not use a separate browser tool. Never calls Blind /search/."""
     return await _research(api.search_blind, company, topic, limit)
 
 
@@ -126,6 +153,12 @@ async def company_profile(company: str, include_crunchbase: bool = False) -> dic
 
 def main() -> None:
     """Run the public MCP stdio adapter."""
+    if sys.stdin.isatty():
+        raise SystemExit(
+            "Job Insights is an MCP stdio server; do not type into it. "
+            "Configure your MCP client to launch make run. "
+            "To test the local Chrome prompt manually, run make check-browser-handoff."
+        )
     mcp.run()
 
 
