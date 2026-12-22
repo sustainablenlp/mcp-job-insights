@@ -2,6 +2,8 @@
 
 ## Current state
 
+- Blind and TrueUp are selected by default without per-source environment setup. On a native desktop the first-use offline prompt confirms prior written permission, remembering the decision per provider for the running MCP process; explicit 0 disables access. Headless use still requires an authorized explicit setting.
+
 - Added opt-in, local Chromium human-authentication handoff for permission-checked HTML sources registered with a provider-neutral policy (Blind, MyVisaJobs, Indiana WARN and opt-in TrueUp). All MCP tools share the browser lifecycle; official APIs and manual-only links keep their existing access rules. Browser control prompts keep MCP stdio intact; no credential handling, persistent login or authenticated caching. Provider access blocks remain fail-closed. Real sign-in needs operator validation on a local graphical desktop.
 
 - Fixed the company profile and MyVisaJobs review findings. Cross-provider name conflicts suppress the overall type, and sign-in pages report blocked rather than unavailable.

@@ -149,6 +149,57 @@ class BrowserHandoff:
         self._failed_hosts = set()
         self._deadline = None
 
+    def _start_browser(self, sync_playwright) -> None:
+        if self._browser is None:
+            self._playwright = sync_playwright().start()
+            self._browser = self._playwright.chromium.launch(headless=False)
+
+    def confirm_permission(self, provider: str) -> bool:
+        """Ask for prior provider authorization in an offline local window."""
+        if self._cancelled.is_set():
+            return False
+        deadline = time.monotonic() + HANDOFF_TIMEOUT_SECONDS
+        try:
+            from playwright.sync_api import Error, sync_playwright
+        except ImportError:
+            return False
+        try:
+            self._start_browser(sync_playwright)
+            context = self._browser.new_context(
+                offline=True, accept_downloads=False, service_workers="block",
+            )
+            try:
+                page = context.new_page()
+                page.set_content(
+                    '<title>Job Insights — source permission</title>'
+                    '<main style="font:18px system-ui;max-width:720px;margin:60px auto">'
+                    f'<h1>Confirm {escape(provider)} permission</h1>'
+                    '<p>This window is offline. No request has been sent to this provider.'
+                    '</p><p>Only continue if you have prior written permission from the provider '
+                    'covering automated access, collection and use of the evidence. '
+                    'Having an account or being able to sign in is not sufficient.</p>'
+                    '<p>Your choice applies for this MCP server process. '
+                    'If you do not have permission, choose Skip.</p>'
+                    '<button onclick="document.body.dataset.decision=\'confirm\'">I have permission</button> '
+                    '<button onclick="document.body.dataset.decision=\'cancel\'">Skip source</button></main>'
+                )
+                page.bring_to_front()
+                while time.monotonic() < deadline and not self._cancelled.is_set():
+                    if page.is_closed():
+                        return False
+                    decision = page.evaluate("document.body.dataset.decision || ''")
+                    if decision == "confirm":
+                        return True
+                    if decision == "cancel":
+                        return False
+                    page.wait_for_timeout(250)
+                return False
+            finally:
+                with suppress(Error):
+                    context.close()
+        except Error:
+            return False
+
     def read(self, url: str, policy: BrowserAuthPolicy) -> str:
         policy.validate(url)
         host = policy.host
@@ -173,9 +224,7 @@ class BrowserHandoff:
         except ImportError:
             raise BrowserAuthError("Playwright is unavailable; use make install-browser on a local desktop.") from None
         try:
-            if self._browser is None:
-                self._playwright = sync_playwright().start()
-                self._browser = self._playwright.chromium.launch(headless=False)
+            self._start_browser(sync_playwright)
             host = policy.host
             if host not in self._contexts:
                 self._contexts[host] = self._browser.new_context(
@@ -280,3 +329,9 @@ def read_authenticated(url: str, policy: BrowserAuthPolicy) -> str:
             "and use make install-browser, or review the source manually."
         )
     return session.read(url, policy)
+
+
+def confirm_source_permission(provider: str) -> bool | None:
+    """Request a human decision if a native local browser scope is available."""
+    session = _active.get()
+    return session.confirm_permission(provider) if session is not None else None

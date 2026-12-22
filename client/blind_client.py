@@ -20,6 +20,8 @@ from client.browser_auth import (
     BrowserAuthError, BrowserAuthPolicy, access_page_kind, classify_auth_response, read_authenticated,
 )
 
+from client.source_permissions import source_permitted
+
 BASE_URL = "https://www.teamblind.com"
 BLIND_BROWSER_POLICY = BrowserAuthPolicy(
     "Blind", "www.teamblind.com", r"(?:/company/[^/]+/posts(?:/[^/]+)?|/post/[^/]+)/?", ("Teamblind",),
@@ -47,8 +49,9 @@ BLOCKED_MESSAGE = (
     "retry manually in a browser if appropriate."
 )
 PERMISSION_MESSAGE = (
-    f"Blind access requires Teamblind permission. Operators with permission can set "
-    f"{BLIND_PERMISSION_ENV}=1. Use get_company_topics for offline browser links."
+    f"Blind access requires Teamblind permission. Confirm prior written permission in the local "
+    f"browser prompt, or set {BLIND_PERMISSION_ENV}=1 only if authorized. "
+    "Use get_company_topics for offline browser links."
 )
 TOPIC_POST_LINKS = "article a[href^='/post/']"
 TOPIC_EMPTY_LABELS = {"no posts", "no posts yet", "no posts found", "no discussions yet"}
@@ -60,7 +63,7 @@ ACCESS_PAGE_LABEL = re.compile(
 
 def blind_requests_enabled() -> bool:
     """Return whether the operator has confirmed permission for Blind requests."""
-    return os.getenv(BLIND_PERMISSION_ENV) == "1"
+    return source_permitted(BLIND_PERMISSION_ENV, "Teamblind")
 
 
 def _significant_tokens(text: str) -> list[str]:

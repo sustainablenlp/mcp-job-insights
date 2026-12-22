@@ -91,8 +91,10 @@ as its arguments. Keep `-i` so the agent can communicate with the server over st
 
 For SEC filings, set `JOB_INSIGHTS_SEC_CONTACT_EMAIL` in the client's
 environment and pass `-e JOB_INSIGHTS_SEC_CONTACT_EMAIL` before the image name.
-Operators with Teamblind permission can set `JOB_INSIGHTS_BLIND_PERMISSION=1`
-and pass `-e JOB_INSIGHTS_BLIND_PERMISSION` the same way. For a source checkout,
+Headless operators with prior written provider permission can set
+`JOB_INSIGHTS_BLIND_PERMISSION=1` and/or `JOB_INSIGHTS_TRUEUP_PERMISSION=1`
+and pass the corresponding `-e` flag the same way. Native desktop operators
+can leave both settings unset and use first-use confirmation. For a source checkout,
 see [development setup](#development-setup) and the local instructions for
 [Claude Code](#use-in-claude-code-local-checkout) and [Codex](#use-in-codex).
 
@@ -325,12 +327,12 @@ coverage and access status of each source.
   The returned date is the filing date. Review the filing to confirm whether
   it concerns layoffs and whether it discloses a headcount.
 - [TrueUp](https://www.trueup.io/layoffs) supplies supplementary recent tech
-  layoff reports from its visible Latest layoffs section. By default it is
-  a manual browser link; [TrueUp's terms](https://trueup.io/terms) restrict
-  automated access and collection. **Only** with prior written authorization
-  covering automated collection and use of the evidence, set
-  `JOB_INSIGHTS_TRUEUP_PERMISSION=1` in the MCP server environment. Robots
-  policy must also allow the request. With browser authentication enabled,
+  layoff reports from its visible Latest layoffs section. The source is selected
+  by default, but [TrueUp's terms](https://trueup.io/terms) restrict automated
+  access and collection. Confirm prior written authorization at first use in
+  the local offline permission prompt (or explicitly set
+  `JOB_INSIGHTS_TRUEUP_PERMISSION=1` only if authorized). Without confirmed
+  permission TrueUp remains a manual link. Robots policy must also allow the request. With browser authentication enabled,
   genuine sign-in requirements use the same local human handoff as Blind.
   Matching is by published company name (case/whitespace normalized);
   dates are reported dates, not confirmed effective dates, and counts may be
@@ -357,9 +359,9 @@ status. The post limit applies per area and accepts values from 1 to 20.
   browser sources. Check the employer, team, location, and review date before
   quoting ratings or pros and cons. These sources require permission or
   restrict automated collection. [Glassdoor and Fishbowl terms](https://www.glassdoor.com/about/terms) · [Comparably terms](https://www.comparably.com/info/terms-of-service) · [Indeed terms](https://www.indeed.com/legal?hl=en_US) · [Reddit API access](https://support.reddithelp.com/hc/en-us/articles/14945211791892-Developer-Platform-Accessing-Reddit-Data)
-- Operators with Teamblind's permission can enable Blind evidence with the
-  server's shared permission setting described below. The default lookup
-  makes no network requests.
+- Blind is selected by default. Before the first provider request, the operator
+  must confirm Teamblind permission using the local prompt or an explicit
+  permission setting. Without confirmation the lookup returns manual links.
 
 Interpret the access status before drawing conclusions:
 
@@ -398,8 +400,9 @@ The first public release was `0.1.0`. [Initial Registry entry](https://registry.
 ## How it works (the honest version)
 
 There is **no public Blind API**. Automated access to Blind's public company
-and post pages requires permission from Teamblind. If you have that permission,
-set `JOB_INSIGHTS_BLIND_PERMISSION=1` in the server process environment.
+and post pages requires permission from Teamblind. Blind is selected by
+default; confirm prior written permission in the first-use offline browser
+prompt, or explicitly set `JOB_INSIGHTS_BLIND_PERMISSION=1` if authorized.
 This applies to `search_blind`, `read_blind_post`, `research_company`,
 `deep_dive_company`, and the Blind component of `culture_reviews`. The old
 `JOB_INSIGHTS_CULTURE_BLIND_PERMISSION` setting does not enable access.
@@ -453,9 +456,17 @@ requested evidence from the provider:
 
 - `JOB_INSIGHTS_BROWSER_AUTH=1` enables the provider-neutral human handoff for all
   registered sources (currently Blind, MyVisaJobs, Indiana WARN and TrueUp).
-- `JOB_INSIGHTS_BLIND_PERMISSION=1` is still required for **all** Blind access.
-- `JOB_INSIGHTS_TRUEUP_PERMISSION=1` is required for TrueUp requests; enable it only
-  with prior written TrueUp authorization covering collection/use of the evidence.
+- Blind and TrueUp are **selected by default**; leave the two permission
+  environment variables unset on a native desktop. The first use of each
+  source opens a local, offline authorization prompt **before** accessing the
+  provider or reading cached evidence. Confirm only if you have prior written
+  permission covering automated collection and use. The decision is remembered
+  separately for each source for the MCP server process.
+- Set `JOB_INSIGHTS_BLIND_PERMISSION=0` or `JOB_INSIGHTS_TRUEUP_PERMISSION=0`
+  to explicitly disable that source. An explicit `1` is a permission
+  attestation, not just a feature toggle; use it only if authorized, including
+  on headless deployments. No prompt available, cancellation, or declining
+  results in no requests to that provider.
 
 Use a native local checkout on the machine where you can see a graphical
 browser (not the default headless Docker image or a remote MCP host). For
@@ -465,13 +476,14 @@ Codex, for example:
 [mcp_servers.job-insights]
 command = "make"
 args = ["--no-print-directory", "-C", "/absolute/path/to/mcp-job-insights", "run"]
-env = { JOB_INSIGHTS_BROWSER_AUTH = "1", JOB_INSIGHTS_BLIND_PERMISSION = "1" }
+env = { JOB_INSIGHTS_BROWSER_AUTH = "1" }
 tool_timeout_sec = 300
 ```
 
-Add `JOB_INSIGHTS_TRUEUP_PERMISSION = "1"` to the environment table only if
-you have the required TrueUp permission; then call `layoff_history(company)`.
-Restart the MCP server after changing its environment. With this Make launch,
+No per-provider permission environment variables are necessary in this local
+configuration. The first Blind lookup or `layoff_history(company)` involving
+TrueUp will ask you to confirm provider permission. Restart the MCP server to
+reset the remembered decisions or after changing its environment. With this Make launch,
 Chromium is installed automatically as a prerequisite of `run` when browser
 auth is enabled; installation output goes to stderr, leaving stdio for MCP.
 If using an installed `job-insights` command instead, run
@@ -616,9 +628,10 @@ Or in `~/.claude.json` / `.mcp.json`, together with Levels.fyi (M1):
 }
 ```
 
-If Teamblind has authorized automated access, add
-`"env": {"JOB_INSIGHTS_BLIND_PERMISSION": "1"}` to the `job-insights` server
-entry in the MCP client configuration. You can ask, in plain language:
+For native local first-use permission confirmation and sign-in, launch with
+the [browser authentication configuration](#human-assisted-authentication-local-desktop).
+Headless operators may use an explicit provider permission setting only if authorized.
+You can ask, in plain language:
 
 > "Use job-insights to find review sites for Tekion. Cite any culture and work-life balance threads you were able to retrieve."
 > "Does Google sponsor H-1B? Use job-insights."
@@ -637,9 +650,9 @@ args = ["/path/to/mcp-job-insights/server/server.py"]
 url = "https://mcp.levels.fyi/"
 ```
 
-If Teamblind has authorized automated access, add
-`env = { JOB_INSIGHTS_BLIND_PERMISSION = "1" }` under
-`[mcp_servers.job-insights]`. For a browser-based lookup, ask Codex to use
+For native first-use permission confirmation, use the
+[browser authentication configuration](#human-assisted-authentication-local-desktop).
+For a browser-based lookup, ask Codex to use
 `culture_reviews` for Tekion's review-site links.
 
 ## Verify the MCP server

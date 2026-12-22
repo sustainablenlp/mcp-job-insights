@@ -1,7 +1,6 @@
 """Read the permission-gated, latest TrueUp tech layoff tracker."""
 from __future__ import annotations
 
-import os
 import re
 from datetime import date, datetime
 
@@ -9,6 +8,7 @@ from bs4 import BeautifulSoup, Tag
 
 from client.browser_auth import BrowserAuthPolicy
 from client.layoff_http import LayoffHTTP, SourceAccessError
+from client.source_permissions import source_permitted
 
 TRUEUP_URL = "https://www.trueup.io/layoffs"
 TRUEUP_PERMISSION_ENV = "JOB_INSIGHTS_TRUEUP_PERMISSION"
@@ -16,8 +16,8 @@ TRUEUP_BROWSER_POLICY = BrowserAuthPolicy("TrueUp", "www.trueup.io", r"/layoffs/
 TRUEUP_COVERAGE = "Latest listed tech layoff reports only (not a complete company history)"
 TRUEUP_PERMISSION_NOTE = (
     "TrueUp restricts automated access (https://trueup.io/terms, section 10). "
-    f"Only set {TRUEUP_PERMISSION_ENV}=1 if you have prior written permission "
-    "covering automated collection and use of this evidence."
+    f"Confirm prior written permission in the local browser prompt, or set {TRUEUP_PERMISSION_ENV}=1 "
+    "only if authorized for automated collection and use of this evidence."
 )
 _UPDATE_DATE = re.compile(r"\bUpdated\s+([A-Za-z]{3,9}\s+\d{1,2},\s+\d{4})\b", re.I)
 _GROUP_DATE = re.compile(r"(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday),\s+([A-Za-z]{3,9}\s+\d{1,2})", re.I)
@@ -28,7 +28,7 @@ _HEADINGS = ["h1", "h2", "h3", "h4", "h5", "h6"]
 
 def trueup_permitted() -> bool:
     """Only the operator can attest prior provider permission, not a tool argument."""
-    return os.getenv(TRUEUP_PERMISSION_ENV) == "1"
+    return source_permitted(TRUEUP_PERMISSION_ENV, "TrueUp")
 
 
 def trueup_layoffs(company: str, http: LayoffHTTP) -> list[dict]:

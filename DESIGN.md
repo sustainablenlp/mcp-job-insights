@@ -51,7 +51,8 @@ source results and reports coverage and access for each provider. Clients
 under `client/` read Indiana WARN and SEC EDGAR through a shared robots-aware
 HTTP client with a six-hour cache. The TrueUp adapter is a supplementary
 source for latest visible dated tracker entries only, gated by prior written
-permission via `JOB_INSIGHTS_TRUEUP_PERMISSION=1`. It uses the same transport
+permission confirmed in the offline first-use prompt or via explicit
+`JOB_INSIGHTS_TRUEUP_PERMISSION=1`. It uses the same transport
 and registered browser policy, but disables tracker response caching even
 for public HTML. Its parser uses the published update date to resolve
 weekday/month/day headings, matches the published company name, and reports
@@ -62,9 +63,8 @@ using the wildcard group. WARN matching keeps different legal suffixes distinct.
 
 M4 adds `JobInsightsAPI.culture_reviews`. `CultureResearch` groups evidence
 by area, keeps topic errors separate, and reuses the injected Blind client.
-The shared Blind client guards access with `JOB_INSIGHTS_BLIND_PERMISSION=1`
-for all Blind fetches. Topic URL generation stays offline and is available
-without this setting. The browser sources live in `client/culture_sources.py`
+The shared Blind client guards all fetches with operator permission. Topic
+URL generation stays offline and is available without permission. The browser sources live in `client/culture_sources.py`
 and require no network access. Call `culture_reviews` separately when a
 `deep_dive_company` caller needs review-site links or topic access statuses.
 The MCP adapter delegates to the same library method.
@@ -87,6 +87,13 @@ should stay thin and should not contain source-specific business logic.
 research sources. A source adapter registers a trusted `BrowserAuthPolicy`
 with its display name, exact HTTPS host, allowed path pattern, and optional
 login-heading aliases. Current adapters are Blind, MyVisaJobs, Indiana WARN and opt-in TrueUp.
+`client/source_permissions.py` selects Blind and TrueUp by default (unset
+settings), but does not infer authorization. An offline local Chromium control
+window asks the operator to confirm prior written provider permission on first
+use, before requests or cached evidence. Decisions are process-local and
+independent by provider. Explicit `0` disables a provider; explicit `1` is an
+operator attestation for authorized headless/noninteractive use. Missing scope,
+decline or timeout fails closed. No consent is persisted to disk.
 The source client first verifies its normal permission and
 robots policy, then distinguishes genuine authentication requirements from
 generic denial, rate limiting, and access challenges. Only the former can
