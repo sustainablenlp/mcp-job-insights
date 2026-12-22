@@ -2,6 +2,8 @@
 
 ## Current state
 
+- Native handoff now uses installed Google Chrome by default in fresh isolated contexts; bundled Chromium requires explicit browser-channel selection. The Make dependency validates Chrome headlessly or provisions Chromium. Public/cache hits still do not trigger sign-in; live desktop sign-in is pending verification.
+
 - Blind and TrueUp are selected by default without per-source environment setup. On a native desktop the first-use offline prompt confirms prior written permission, remembering the decision per provider for the running MCP process; explicit 0 disables access. Headless use still requires an authorized explicit setting.
 
 - Added opt-in, local Chromium human-authentication handoff for permission-checked HTML sources registered with a provider-neutral policy (Blind, MyVisaJobs, Indiana WARN and opt-in TrueUp). All MCP tools share the browser lifecycle; official APIs and manual-only links keep their existing access rules. Browser control prompts keep MCP stdio intact; no credential handling, persistent login or authenticated caching. Provider access blocks remain fail-closed. Real sign-in needs operator validation on a local graphical desktop.

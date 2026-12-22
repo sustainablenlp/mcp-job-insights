@@ -68,3 +68,5 @@
 - Added a permission-gated TrueUp latest layoff tracker adapter to the existing shared browser handoff and `layoff_history`. Without written provider authorization and operator opt-in it remains a manual link. Synthetic tests cover report parsing, SSO/401/login barriers, access denials, and cancellation. Live page-layout/sign-in verification remains pending.
 
 - Removed per-provider environment setup for native desktop operators: Blind and TrueUp default to selected, with an offline per-provider first-use authorization prompt and process-local decisions. Explicit 0 disables and explicit 1 remains an authorization attestation.
+
+- Changed the native handoff to installed Google Chrome by default and kept bundled Chromium as an explicit channel. No existing Chrome profile is attached; generic error and successful public-page behavior are unchanged.

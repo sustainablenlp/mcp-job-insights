@@ -50,8 +50,15 @@ tests: unit integration ## Run unit and integration tests (no live Blind request
 
 test: tests ## Alias for tests
 
-install-browser: resolve-requirements ## Install Chromium for optional local authentication
-	@"$(VENV_PYTHON)" -m playwright install chromium >&2
+JOB_INSIGHTS_BROWSER_CHANNEL ?= chrome
+export JOB_INSIGHTS_BROWSER_CHANNEL
+
+install-browser: resolve-requirements ## Check installed Chrome or provision explicitly selected Chromium
+	@case "$(JOB_INSIGHTS_BROWSER_CHANNEL)" in \
+	  chrome) "$(VENV_PYTHON)" -m client.browser_auth --check-browser >&2 ;; \
+	  chromium) "$(VENV_PYTHON)" -m playwright install chromium >&2 ;; \
+	  *) printf '%s\n' 'JOB_INSIGHTS_BROWSER_CHANNEL must be chrome or chromium.' >&2; exit 1 ;; \
+	esac
 
 run: $(if $(filter 1,$(JOB_INSIGHTS_BROWSER_AUTH)),install-browser,resolve-requirements) ## Start the MCP server over stdio
 	@"$(VENV_PYTHON)" -m server.server

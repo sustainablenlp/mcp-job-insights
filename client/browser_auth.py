@@ -20,6 +20,8 @@ from urllib.parse import unquote, urlsplit
 from bs4 import BeautifulSoup
 
 BROWSER_AUTH_ENV = "JOB_INSIGHTS_BROWSER_AUTH"
+BROWSER_CHANNEL_ENV = "JOB_INSIGHTS_BROWSER_CHANNEL"
+DEFAULT_BROWSER_CHANNEL = "chrome"
 HANDOFF_TIMEOUT_SECONDS = 120
 MAX_HTML_BYTES = 2_000_000
 AUTH_HEADING = re.compile(r"(?:sign in|log in|login)(?: required| to continue)?")
@@ -32,6 +34,42 @@ AUTH_PATH = re.compile(r"(?:^|/)(?:login|log-in|signin|sign-in|sso|oauth2?|autho
 
 class BrowserAuthError(RuntimeError):
     """An authentication attempt could not safely resume."""
+
+
+def launch_browser(playwright, *, headless: bool):
+    """Use installed stable Chrome unless bundled Chromium is explicitly selected."""
+    from playwright.sync_api import Error
+
+    channel = os.getenv(BROWSER_CHANNEL_ENV, DEFAULT_BROWSER_CHANNEL)
+    if channel not in {"chrome", "chromium"}:
+        raise BrowserAuthError(f"{BROWSER_CHANNEL_ENV} must be chrome or chromium.")
+    try:
+        if channel == "chrome":
+            return playwright.chromium.launch(channel="chrome", headless=headless)
+        return playwright.chromium.launch(headless=headless)
+    except Error:
+        if channel == "chrome":
+            raise BrowserAuthError(
+                "Could not launch installed Google Chrome. Install/update Chrome on the local "
+                f"desktop, or explicitly choose {BROWSER_CHANNEL_ENV}=chromium and use "
+                "make install-browser. No browser fallback was attempted."
+            ) from None
+        raise BrowserAuthError(
+            "Could not launch bundled Chromium. Run make install-browser "
+            f"with {BROWSER_CHANNEL_ENV}=chromium on the local desktop."
+        ) from None
+
+
+def check_browser() -> None:
+    """Preflight the selected browser without opening a visible window or visiting a site."""
+    from playwright.sync_api import Error, sync_playwright
+
+    try:
+        with sync_playwright() as playwright:
+            browser = launch_browser(playwright, headless=True)
+            browser.close()
+    except Error:
+        raise BrowserAuthError("Could not initialize Playwright for browser authentication.") from None
 
 
 @dataclass(frozen=True)
@@ -139,7 +177,7 @@ SNAPSHOT = """() => {
 
 
 class BrowserHandoff:
-    """Lazy temporary Chromium session with a separate, local control tab."""
+    """Lazy temporary Chrome/Chromium session with a separate, local control tab."""
 
     def __init__(self, cancelled: threading.Event | None = None) -> None:
         self._cancelled = cancelled or threading.Event()
@@ -152,7 +190,12 @@ class BrowserHandoff:
     def _start_browser(self, sync_playwright) -> None:
         if self._browser is None:
             self._playwright = sync_playwright().start()
-            self._browser = self._playwright.chromium.launch(headless=False)
+            try:
+                self._browser = launch_browser(self._playwright, headless=False)
+            except BrowserAuthError:
+                self._playwright.stop()
+                self._playwright = None
+                raise
 
     def confirm_permission(self, provider: str) -> bool:
         """Ask for prior provider authorization in an offline local window."""
@@ -197,7 +240,7 @@ class BrowserHandoff:
             finally:
                 with suppress(Error):
                     context.close()
-        except Error:
+        except (Error, BrowserAuthError):
             return False
 
     def read(self, url: str, policy: BrowserAuthPolicy) -> str:
@@ -289,7 +332,7 @@ class BrowserHandoff:
                     control_context.close()
         except Error:
             raise BrowserAuthError(
-                "Chromium handoff could not complete. Use a local graphical desktop and "
+                "Browser handoff could not complete. Use a local graphical desktop and "
                 "make install-browser; sign-in must be completed manually."
             ) from None
 
@@ -335,3 +378,15 @@ def confirm_source_permission(provider: str) -> bool | None:
     """Request a human decision if a native local browser scope is available."""
     session = _active.get()
     return session.confirm_permission(provider) if session is not None else None
+
+
+
+if __name__ == "__main__":
+    import sys
+
+    if sys.argv[1:] != ["--check-browser"]:
+        raise SystemExit("Usage: python -m client.browser_auth --check-browser")
+    try:
+        check_browser()
+    except (BrowserAuthError, ImportError) as exc:
+        raise SystemExit(str(exc)) from None

@@ -348,3 +348,61 @@ def test_header_authenticated_api_cannot_request_browser_handoff(monkeypatch):
         with pytest.raises(SourceAccessError, match="API requests cannot"):
             http.fetch("https://research.example.test/reports/acme",
                        headers={"Authorization": "Bearer test"}, browser_policy=policy)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("configured,expected", [
+    (None, {"headless": False, "channel": "chrome"}),
+    ("chrome", {"headless": False, "channel": "chrome"}),
+    ("chromium", {"headless": False}),
+])
+def test_browser_launch_uses_installed_chrome_by_default(monkeypatch, configured, expected):
+    from unittest.mock import Mock
+    from client import browser_auth
+
+    if configured is None:
+        monkeypatch.delenv("JOB_INSIGHTS_BROWSER_CHANNEL", raising=False)
+    else:
+        monkeypatch.setenv("JOB_INSIGHTS_BROWSER_CHANNEL", configured)
+    runtime = Mock()
+    handoff = browser_auth.BrowserHandoff()
+    try:
+        handoff._start_browser(lambda: runtime)
+        runtime.start.return_value.chromium.launch.assert_called_once_with(**expected)
+        # A second request inside one scope must reuse the isolated browser.
+        handoff._start_browser(lambda: runtime)
+        assert runtime.start.call_count == 1
+    finally:
+        handoff.close()
+
+
+@pytest.mark.unit
+def test_chrome_launch_failure_does_not_silently_switch_to_chromium(monkeypatch):
+    from unittest.mock import Mock
+    from playwright.sync_api import Error
+    from client import browser_auth
+
+    monkeypatch.delenv("JOB_INSIGHTS_BROWSER_CHANNEL", raising=False)
+    runtime = Mock()
+    driver = runtime.start.return_value
+    driver.chromium.launch.side_effect = Error("Chrome is missing")
+    handoff = browser_auth.BrowserHandoff()
+    try:
+        with pytest.raises(browser_auth.BrowserAuthError, match="Google Chrome"):
+            handoff._start_browser(lambda: runtime)
+        driver.chromium.launch.assert_called_once_with(headless=False, channel="chrome")
+    finally:
+        handoff.close()
+    driver.stop.assert_called_once()
+
+
+@pytest.mark.unit
+def test_invalid_browser_channel_fails_without_launch(monkeypatch):
+    from unittest.mock import Mock
+    from client import browser_auth
+
+    monkeypatch.setenv("JOB_INSIGHTS_BROWSER_CHANNEL", "unexpected")
+    playwright = Mock()
+    with pytest.raises(browser_auth.BrowserAuthError, match="JOB_INSIGHTS_BROWSER_CHANNEL"):
+        browser_auth.launch_browser(playwright, headless=True)
+    playwright.chromium.launch.assert_not_called()

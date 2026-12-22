@@ -88,7 +88,7 @@ research sources. A source adapter registers a trusted `BrowserAuthPolicy`
 with its display name, exact HTTPS host, allowed path pattern, and optional
 login-heading aliases. Current adapters are Blind, MyVisaJobs, Indiana WARN and opt-in TrueUp.
 `client/source_permissions.py` selects Blind and TrueUp by default (unset
-settings), but does not infer authorization. An offline local Chromium control
+settings), but does not infer authorization. An offline local browser control
 window asks the operator to confirm prior written provider permission on first
 use, before requests or cached evidence. Decisions are process-local and
 independent by provider. Explicit `0` disables a provider; explicit `1` is an
@@ -102,7 +102,12 @@ operation in a serialized worker thread under `browser_auth_scope()`, keeping
 the synchronous Playwright lifecycle off the MCP event loop and preserving
 stdio for protocol messages. Python callers may explicitly use that same scope.
 
-Each tool-call scope owns a temporary headed Chromium instance and isolated
+Each tool-call scope owns a temporary headed Google Chrome instance by default
+(Playwright launches the installed stable Chrome channel). `JOB_INSIGHTS_BROWSER_CHANNEL=chromium`
+explicitly selects the bundled browser instead. No default user profile is
+attached and a failed Chrome launch does not silently switch channels.
+The Make dependency checks installed Chrome headlessly or provisions bundled
+Chromium, without visiting any website. The scope owns isolated
 provider contexts. A separate control window prompts the operator to sign in
 in the research window and confirm Continue or Cancel, with a bounded deadline.
 After Continue the provider context goes offline, other pages close, and the

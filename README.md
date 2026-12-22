@@ -12,7 +12,7 @@ compensation research.
 
 Choose the deployment that matches where your MCP client runs.
 
-| Installation | Transport | Interactive Chromium handoff |
+| Installation | Transport | Interactive browser handoff |
 |---|---|---|
 | Native local checkout | stdio via `make run` | Yes, on your graphical desktop; no per-provider environment setup. |
 | Published remote package (MCP Registry / GHCR) | stdio via Docker on the agent host | No, headless; use manual source links for sign-in barriers. |
@@ -24,8 +24,8 @@ endpoint. Both modes enforce provider permission and robots checks.
 <summary>Local MCP installation — native desktop (recommended for authentication)</summary>
 
 Use this setup on the laptop or desktop where you can personally interact
-with Chromium. It requires GitHub repository access, Python 3.12, `uv`,
-and Make. The repository is private, so obtain an authorized checkout first.
+with Google Chrome. It requires GitHub repository access, Python 3.12, `uv`,
+Make, and locally installed Google Chrome (the stable desktop browser). The repository is private, so obtain an authorized checkout first.
 
 ```bash
 git clone https://github.com/sustainablenlp/mcp-job-insights.git
@@ -37,9 +37,12 @@ Register the Make-based stdio command in your MCP client instead of starting
 the server in a separate terminal. Replace the example path with the actual
 absolute path to your checkout. Ensure the client can find `make`, `uv`,
 and Python 3.12 on its PATH (or use the full executable path/Make overrides).
-With `JOB_INSIGHTS_BROWSER_AUTH=1`, `make run` automatically installs
-Chromium as a dependency before starting the MCP server; no separate browser
-installation command is necessary.
+With `JOB_INSIGHTS_BROWSER_AUTH=1`, `make run` checks installed Google Chrome
+headlessly before starting the MCP server. The actual permission/sign-in
+windows use installed Chrome, not Playwright's bundled test Chromium.
+No browser installer modifies your system Chrome or opens your existing
+signed-in profile. If you prefer bundled Chromium, explicitly set
+`JOB_INSIGHTS_BROWSER_CHANNEL=chromium`; the Make dependency then installs it.
 
 **No per-provider permission environment variables are needed on a native
 desktop.** Blind and TrueUp are selected by default. The first requested use
@@ -47,7 +50,7 @@ of each opens an offline prompt to confirm prior written provider permission.
 Choose **I have permission** only if authorized, or **Skip source**. The
 decision is remembered for the running MCP server process. If a permitted
 source then requires login or SSO, the separate authentication handoff opens
-Chromium, waits for your sign-in and confirmation, and resumes the original
+Google Chrome, waits for your sign-in and confirmation, and resumes the original
 tool call. See [human-assisted authentication](#human-assisted-authentication-local-desktop).
 
 ### Codex
@@ -126,6 +129,7 @@ the configuration. If the Docker installation is already configured under
 | Setting | Native desktop default / purpose |
 |---|---|
 | `JOB_INSIGHTS_BROWSER_AUTH` | Set to `1` to enable interactive permission prompts and sign-in. |
+| `JOB_INSIGHTS_BROWSER_CHANNEL` | Defaults to `chrome` (installed Google Chrome); explicitly choose `chromium` for bundled Playwright Chromium. |
 | `JOB_INSIGHTS_BLIND_PERMISSION` | Leave unset for first-use confirmation; `0` disables; explicit `1` attests prior written permission. |
 | `JOB_INSIGHTS_TRUEUP_PERMISSION` | Leave unset for first-use confirmation; `0` disables; explicit `1` attests prior written permission. |
 | `JOB_INSIGHTS_SEC_CONTACT_EMAIL` | Optional for startup; required for SEC EDGAR evidence. Use your real contact email. |
@@ -135,7 +139,7 @@ the configuration. If the Docker installation is already configured under
 `job-insights` command rather than Make launching the server, install from
 the checkout with `uv tool install --python 3.12 --editable .`. Run
 `make install-browser` once from the checkout under the same OS account
-for desktop authentication; register `job-insights` with no arguments and
+to validate the selected browser; register `job-insights` with no arguments and
 `JOB_INSIGHTS_BROWSER_AUTH=1` in its environment. The Make launch above
 is preferred because its dependencies are automatic.
 
@@ -165,7 +169,7 @@ package users after the release workflow publishes them; use a release that
 includes the authentication and permission changes described here.
 
 **Headless limitation:** the published image does not include a graphical
-Chromium runtime. Do not enable `JOB_INSIGHTS_BROWSER_AUTH` in Docker or expect
+browser runtime. Do not enable `JOB_INSIGHTS_BROWSER_AUTH` in Docker or expect
 a browser on your laptop to open from a remote/headless MCP host. For interactive
 permission confirmation and SSO, use the native desktop installation instead.
 Headless Blind and TrueUp lookups require authorized explicit permission
@@ -308,7 +312,7 @@ The implemented sources are Blind's public company topic and post pages and
 MyVisaJobs public employer filing search, Indiana WARN notices, and recent SEC
 EDGAR restructuring filings, and opt-in TrueUp latest layoff reports. The server never enters credentials or uses Blind's
 `/search/` endpoint. Fetching Blind evidence requires operator permission
-from Teamblind. An opt-in native Chromium handoff supports genuine sign-in
+from Teamblind. An opt-in native Google Chrome handoff supports genuine sign-in
 requirements across registered, permitted HTML research sources (currently Blind,
 MyVisaJobs, Indiana WARN and TrueUp). `culture_reviews` provides manual review sources by default.
 Levels.fyi is a separate MCP server that can be registered alongside this one.
@@ -542,7 +546,7 @@ This applies to `search_blind`, `read_blind_post`, `research_company`,
 - **Honest User-Agent** (`job-insights-mcp/0.1`), **1.5s between requests**,
   **6h disk cache** (`.cache/`, repeat questions cost zero requests).
 - **Human-assisted sign-in only.** With explicit operator opt-in and source permission,
-  a temporary local Chromium context can be used for a sign-in-required public
+  a temporary local Chrome/Chromium context can be used for a sign-in-required public
   research page; no credential entry by the server, cookie export, persistent
   browser profile, or authenticated page cache. Private feeds/channels remain out of scope.
 - **Fails loudly.** Blind began returning 403 to automated requests around
@@ -574,8 +578,8 @@ Prior art worth reading before you extend this:
 
 For a genuine sign-in interstitial, HTTP 401, or explicit sign-in/SSO redirect
 on any permitted HTML research source registered with the shared browser-authentication
-policy, the MCP server can pause its tool call and ask the operator to authenticate in a real, headed Chromium
-browser. This is opt-in; sign-in alone does not grant permission for automated
+policy, the MCP server can pause its tool call and ask the operator to authenticate in a headed Google Chrome browser
+(by default, or explicitly selected bundled Chromium). This is opt-in; sign-in alone does not grant permission for automated
 collection. Set the following only when you have permission to collect the
 requested evidence from the provider:
 
@@ -608,15 +612,20 @@ tool_timeout_sec = 300
 No per-provider permission environment variables are necessary in this local
 configuration. The first Blind lookup or `layoff_history(company)` involving
 TrueUp will ask you to confirm provider permission. Restart the MCP server to
-reset the remembered decisions or after changing its environment. With this Make launch,
-Chromium is installed automatically as a prerequisite of `run` when browser
-auth is enabled; installation output goes to stderr, leaving stdio for MCP.
+reset the remembered decisions or after changing its environment. With this
+Make launch, `install-browser` is a prerequisite of `run`: it checks the
+installed Google Chrome browser headlessly, or installs bundled Chromium
+when `JOB_INSIGHTS_BROWSER_CHANNEL=chromium` is explicitly selected.
+Preflight output goes to stderr, leaving stdio for MCP. Chrome must already
+be installed by the operator; the server does not install or modify it.
 If using an installed `job-insights` command instead, run
 `make install-browser` from the checkout once with the same OS account.
 
 1. Ask the agent to run its normal company research tool. Public results still
-   use the ordinary HTTP client, cache, and robots policy.
-2. When sign-in is actually required, a Chromium research window and a separate
+   use the ordinary HTTP client, cache, and robots policy. A successful public
+   search (including a recognized empty result) does not prompt for sign-in.
+   The offline permission confirmation window is not a provider login.
+2. When sign-in is actually required, a Google Chrome research window and a separate
    **Job Insights — human sign-in** control window open. Sign in yourself in the
    research window, including any SSO/MFA. Return to the exact requested
    research page shown in the control window.
@@ -631,7 +640,9 @@ If using an installed `job-insights` command instead, run
    (the first-use permission prompt has its own 120-second deadline). Browser contexts
    close when the call completes or fails; a new tool call may require login.
 
-No password, MFA code, cookie, storage export, browser profile or authenticated
+A fresh isolated context is used even with installed Google Chrome; the
+server never connects to your existing signed-in Chrome profile. No password,
+MFA code, cookie, storage export, browser profile or authenticated
 HTML is saved or returned to the MCP client. Parsed source evidence is returned
 to your agent, so only proceed if you are authorized to share it with that
 agent. Offline handoff is a browser-level restriction, not an OS network sandbox.
@@ -662,8 +673,8 @@ its six-hour response cache under `~/.cache/job-insights` by default. Set
 | `make venv` | Create or validate the Python 3.12 virtual environment. |
 | `make resolve-requirements` | Sync the committed `requirements.txt` into the environment with uv. `make setup`, `make install`, and `make update-requirements` also sync it. |
 | `make` or `make tests` | Sync dependencies and run the offline unit and MCP stdio integration suites. `make test` is an alias. |
-| `make run` | Sync dependencies and start the local MCP server over stdio; with `JOB_INSIGHTS_BROWSER_AUTH=1`, provision Chromium first. |
-| `make install-browser` | Provision Chromium for opt-in local authentication. |
+| `make run` | Sync dependencies and start the local MCP server over stdio; with `JOB_INSIGHTS_BROWSER_AUTH=1`, prepare the selected browser first. |
+| `make install-browser` | Check installed Google Chrome headlessly (default), or install bundled Chromium when `JOB_INSIGHTS_BROWSER_CHANNEL=chromium`. |
 | `make unit` / `make integration` | Run `tests/unit/` or `tests/integration/` separately. |
 | `make e2e` | Run the smoke test against public Blind pages with Teamblind permission and `JOB_INSIGHTS_BLIND_PERMISSION=1`. |
 | `make resolve` / `make update` | Resolve from `pyproject.toml` and refresh the lock and export. `update` upgrades within the declared constraints and syncs the environment. |
