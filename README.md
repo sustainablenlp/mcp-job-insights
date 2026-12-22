@@ -353,6 +353,8 @@ needed for local startup.
 
 | Tool | Source | What it does |
 |---|---|---|
+| `authenticate_source(provider=None, company=None)` | Registered HTML providers | List registered sources or prepare a human sign-in/public-only session for one subsequent research tool. |
+| `release_auth_session(auth_session_id)` | Local MCP runtime | Revoke an unused authentication session. |
 | `check_browser_handoff(interactive=False)` | Local MCP runtime | Diagnose whether local browser handoff is configured; optional offline headed prompt test. |
 | `search_blind(company, topic, limit)` | Blind (public pages) | **M0 implemented.** One topic for one company. Topics cover all 10 areas below. |
 | `search_reddit(query, limit=10, subreddit=None, sort="relevance")` | Approved Reddit API or manual link | Search public posts by keyword, optionally within a subreddit. Returns source links and bounded excerpts, or explicit access status. |
@@ -684,6 +686,51 @@ reported as an error and is not saved as an explicit permission denial.
 Only an actual Skip decision is remembered. Retry in a new MCP call after fixing
 the local issue; never use browser automation to bypass provider restrictions.
 
+### Standalone, site-agnostic authentication tool
+
+Normal research still triggers authentication automatically; the agent does not
+need to call anything else. For workflows that want to separate authentication
+from evidence retrieval, the same MCP server also exposes:
+
+- `authenticate_source()`: list registered providers, whether each needs a
+  company argument, and its compatible research tools. No provider traffic.
+- `authenticate_source(provider="blind", company="Tekion")`: check source
+  permission and robots for a registered research page, open the local
+  sign-in/public-only choice, and wait for the human. An access choice creates
+  an opaque one-use `auth_session_id` valid for five minutes. For example,
+  `search_blind(company="Tekion", topic="culture", auth_session_id=<returned ID>)`
+  consumes that ID and reuses the live in-memory browser context or the
+  explicit public-only decision. Page confirmation and fresh access checks
+  still apply. The status `browser_ready` means the human confirmed the page,
+  not that the server independently verified an account login.
+- `release_auth_session(auth_session_id)`: immediately close an unused session.
+
+| Provider ID | Company argument | Compatible research tools |
+|---|---|---|
+| `blind` | Required | `search_blind`, `read_blind_post`, `research_company`, `deep_dive_company`, `culture_reviews` |
+| `trueup` | Optional | `layoff_history` |
+| `myvisajobs` | Required | `visa_sponsorship`, `green_card_sponsorship` |
+| `indiana_warn` | Optional | `layoff_history` |
+
+Each session is restricted to its registered provider, one matching tool call
+and the current local MCP process. There is at most one pending session per
+provider and four pending sessions overall. A single browser worker owns
+Playwright contexts, keeps them offline between calls, and closes them after
+consumption, expiry, release, or server shutdown. Opening another session for
+the same provider revokes the previous one. Expired or wrong-provider IDs
+fail explicitly; cancellation or login failure returns no usable ID, and an
+explicit public-only decision never leads to a sign-in retry in that call.
+No cookies, credentials, authenticated HTML, or persistent browser profiles
+are exported. Do not pass arbitrary website URLs or secrets to this tool.
+
+The authentication engine does not contain site-specific branching. To add
+another eligible HTML source, register its trusted policy, permission/robots
+preflight, allowed research URL builder, and matching research tool names in
+`client/auth_registry.py`; see [DESIGN.md](DESIGN.md#standalone-authentication-tool).
+API-only/manual-only providers (such as Reddit) are not registered. Browser
+handoff requires native local execution; Docker/headless installations list
+providers but return `unavailable` for interactive authentication.
+
 ### Authentication flow
 
 Every evidence-retrieval tool call for a registered, permitted HTML source
@@ -755,19 +802,22 @@ If using an installed `job-insights` command instead, run
    window. Select **Continue** only after completing sign-in. The server takes
    the context offline and parses the already-rendered, permitted page without
    a reload. Private feeds and channels remain out of scope.
-4. The access choice is remembered only for the current tool call. If sign-in was
+4. For ordinary research, the access choice is remembered only for the current tool call. If sign-in was
    chosen, later topics reuse the same temporary provider context; each page
    still needs confirmation. Cancel, timeout, a wrong destination or a
    generic access denial stops browser access with no anonymous fallback or
    automated retry. The first-use permission prompt and each provider's access-choice
    prompt each have a 120-second deadline; the browser handoff has a separate
-   120-second total deadline per call. All browser contexts close when the call
-   completes or fails; the next evidence tool call offers sign-in again.
+   120-second total deadline per call. All ordinary-call browser contexts close
+   when the call completes or fails; the next evidence tool call offers sign-in
+   again, unless it consumes an explicit standalone authentication session.
    A multi-provider call can prompt separately for each provider; increase your
    MCP client tool timeout if necessary.
 
 A fresh isolated context is used even with installed Google Chrome; the
-server never connects to your existing signed-in Chrome profile. No password,
+server never connects to your existing signed-in Chrome profile. The
+standalone tool can transfer an isolated context in memory to one matching
+research call; other sessions remain separate. No password,
 MFA code, cookie, storage export, browser profile or authenticated
 HTML is saved or returned to the MCP client. Parsed source evidence is returned
 to your agent, so only proceed if you are authorized to share it with that

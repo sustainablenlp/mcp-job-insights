@@ -244,7 +244,8 @@ class BlindClient:
         self._robots = parser
         return parser
 
-    def _get_allowed(self, url: str) -> str:
+    def check_research_url(self, url: str) -> None:
+        """Verify permission and robots without retrieving research evidence."""
         if not blind_requests_enabled():
             raise BlindPermissionRequired(PERMISSION_MESSAGE)
         parsed = urlparse(url)
@@ -255,6 +256,8 @@ class BlindClient:
         robots = self._load_robots()
         if not robots.can_fetch(USER_AGENT, url):
             raise BlindBlocked(f"Blind robots.txt disallows {parsed.path}; request refused.")
+    def _get_allowed(self, url: str) -> str:
+        self.check_research_url(url)
         # Offer authenticated research before any anonymous evidence request
         # or cache read, but only for permission- and robots-checked URLs.
         try:

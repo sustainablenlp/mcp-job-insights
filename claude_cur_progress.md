@@ -2,6 +2,8 @@
 
 ## Progress
 
+- Added a site-agnostic authentication broker with trusted source registrations, short-lived one-use session handles, an explicit closure tool, and one thread-affine Playwright worker. Native research still auto-prompts without an explicit session ID. Offline/offsite access restrictions remain unchanged.
+
 - Clarified native MCP launch vs manual terminal usage; native Make launches default to browser handoff and the headless image remains noninteractive. Added MCP initialization instructions, offline local browser diagnostics, and explicit source errors for failed permission prompts. Updated tests and README; actual local graphical desktop verification remains pending.
 
 - Extended sign-in-first to all registered HTML adapters, including TrueUp and MyVisaJobs, before public evidence/cache and after permission/robots. Per-provider decisions are scoped to each tool invocation. Added the approved-API `search_reddit` tool with manual fallback, tests and README guidance. Live authentication/API verification remains pending.

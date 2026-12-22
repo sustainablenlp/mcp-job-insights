@@ -185,7 +185,8 @@ class MyVisaJobsClient:
         self._robots = parser
         return parser
 
-    def _get_allowed(self, url: str) -> str:
+    def check_research_url(self, url: str) -> None:
+        """Verify robots without retrieving research evidence."""
         parsed = urlparse(url)
         if parsed.scheme != "https" or parsed.netloc != "www.myvisajobs.com":
             raise MyVisaJobsError("Only public https://www.myvisajobs.com pages are accepted.")
@@ -193,6 +194,9 @@ class MyVisaJobsClient:
             raise MyVisaJobsBlocked(
                 "MyVisaJobs robots.txt disallows this request; use the browser fallback."
             )
+
+    def _get_allowed(self, url: str) -> str:
+        self.check_research_url(url)
         try:
             rendered = read_preferred_authenticated(url, VISA_BROWSER_POLICY)
         except BrowserAuthError as exc:

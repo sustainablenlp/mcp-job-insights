@@ -63,27 +63,11 @@ class LayoffHTTP:
         API request headers and browser policies cannot be combined. A source
         can disable response caching while still caching its robots policy.
         """
-        if browser_policy is not None:
-            if headers is not None:
-                raise SourceAccessError("API requests cannot use browser authentication.")
-            try:
-                browser_policy.validate(url)
-            except BrowserAuthError as exc:
-                raise SourceAccessError(str(exc)) from exc
-        target = urlsplit(url)
-        if target.scheme != "https" or not target.hostname or target.netloc != target.hostname:
-            raise SourceAccessError("Only public HTTPS source URLs are accepted.")
-        robots_url = f"https://{target.hostname}/robots.txt"
-        with self._lock:
-            try:
-                policy = self._read(robots_url, user_agent)
-                if target.path == "/robots.txt":
-                    return policy
-                allowed = _robots_allows(policy, target.path, target.query, user_agent)
-            except SourceAccessError as exc:
-                raise SourceAccessError(f"Could not verify robots.txt: {exc}") from exc
-            if not allowed:
-                raise SourceAccessError("robots.txt disallows automated access to this page.")
+        if browser_policy is not None and headers is not None:
+            raise SourceAccessError("API requests cannot use browser authentication.")
+        robots_document = self.check_allowed(url, user_agent, browser_policy=browser_policy)
+        if robots_document is not None:
+            return robots_document
         # Offer access before touching public evidence (including its cache).
         # Do not hold the transport lock while the operator interacts with Chrome.
         if browser_policy is not None:
@@ -106,6 +90,35 @@ class LayoffHTTP:
             return read_authenticated(url, browser_policy)
         except BrowserAuthError as exc:
             raise SourceAccessError(str(exc)) from exc
+
+    def check_allowed(
+        self, url: str, user_agent: str = USER_AGENT, *,
+        browser_policy: BrowserAuthPolicy | None = None,
+    ) -> str | None:
+        """Verify the destination and robots; fetch no evidence.
+
+        Return the verified robots document only when it is the requested URL.
+        """
+        if browser_policy is not None:
+            try:
+                browser_policy.validate(url)
+            except BrowserAuthError as exc:
+                raise SourceAccessError(str(exc)) from exc
+        target = urlsplit(url)
+        if target.scheme != "https" or not target.hostname or target.netloc != target.hostname:
+            raise SourceAccessError("Only public HTTPS source URLs are accepted.")
+        robots_url = f"https://{target.hostname}/robots.txt"
+        with self._lock:
+            try:
+                policy = self._read(robots_url, user_agent)
+                if target.path == "/robots.txt":
+                    return policy
+                allowed = _robots_allows(policy, target.path, target.query, user_agent)
+            except SourceAccessError as exc:
+                raise SourceAccessError(f"Could not verify robots.txt: {exc}") from exc
+            if not allowed:
+                raise SourceAccessError("robots.txt disallows automated access to this page.")
+        return None
 
     def _read(
         self, url: str, user_agent: str, headers: Mapping[str, str] | None = None, *,

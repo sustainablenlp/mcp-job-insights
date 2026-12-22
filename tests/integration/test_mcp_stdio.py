@@ -15,6 +15,8 @@ from mcp.client.stdio import stdio_client
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 SERVER_PATH = REPOSITORY_ROOT / "server" / "server.py"
 EXPECTED_TOOLS = {
+    "authenticate_source",
+    "release_auth_session",
     "check_browser_handoff",
     "company_profile",
     "culture_reviews",
@@ -70,6 +72,26 @@ async def _check_stdio(parameters: StdioServerParameters) -> None:
             assert diagnostic.structuredContent["enabled"] is False
             assert diagnostic.structuredContent["status"] == "disabled"
             assert diagnostic.structuredContent["provider_requests"] == 0
+            providers = await session.call_tool("authenticate_source", {})
+            assert not providers.isError
+            assert providers.structuredContent["status"] == "providers"
+            assert {p["provider"] for p in providers.structuredContent["providers"]} == {
+                "blind", "trueup", "myvisajobs", "indiana_warn",
+            }
+            disabled = await session.call_tool("authenticate_source", {"provider": "blind", "company": "Tekion"})
+            assert not disabled.isError
+            assert disabled.structuredContent["status"] == "unavailable"
+            assert "auth_session_id" not in disabled.structuredContent
+            invalid_provider = await session.call_tool("authenticate_source", {"provider": "https://example.com"})
+            assert invalid_provider.isError
+            invalid_session = await session.call_tool(
+                "search_blind", {"company": "Tekion", "topic": "culture", "auth_session_id": "invalid"}
+            )
+            assert invalid_session.isError
+            assert "expired" in invalid_session.content[0].text
+            released = await session.call_tool("release_auth_session", {"auth_session_id": "invalid"})
+            assert not released.isError
+            assert released.structuredContent["status"] == "not_found"
             tools = await session.list_tools()
             assert {tool.name for tool in tools.tools} == EXPECTED_TOOLS
             for tool in tools.tools:

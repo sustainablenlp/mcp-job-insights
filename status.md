@@ -2,6 +2,8 @@
 
 ## Current state
 
+- Added a separate site-agnostic `authenticate_source` MCP tool, registered provider policies, and one-use in-memory authentication sessions on a dedicated browser worker. Existing research still automatically prompts by default; optional auth_session_id transfers the human's explicit sign-in/public-only choice to one matching call within five minutes. Added release, expiry, cancellation and provider routing tests. Offline verification: 205 unit tests and one MCP stdio integration test passed; live native validation is pending.
+
 - Native `make run` now defaults to browser handoff, with explicit headless opt-out. MCP initialization instructions direct clients to call the source tools directly; a new offline browser diagnostic verifies the actual MCP host, and terminal stdin is rejected clearly instead of parsing blank lines. Failed first-use permission prompts are surfaced and not persisted as denials. Offline verification: 193 unit tests and 1 stdio integration test passed. Live Mac/Codex verification remains pending.
 
 - All registered HTML evidence sources (Blind, TrueUp, MyVisaJobs, Indiana WARN) now offer sign-in before retrieval or public cache access after permission/robots checks. Choices are per provider per call; decline stays public-only and cancel/failure stops that provider without fallback. Offline topic listing never prompts.

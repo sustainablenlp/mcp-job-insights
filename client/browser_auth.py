@@ -1,8 +1,9 @@
 """Opt-in, human-controlled authentication for permitted research pages.
 
 No terminal reads (stdin is MCP transport), credential handling, cookie export,
-persistent profile, or authenticated HTML cache. A scope owns one temporary
-browser context per provider for the duration of one research call.
+persistent profile, or authenticated HTML cache. A normal scope owns temporary
+contexts for one research call; explicit authentication may transfer a short-lived
+in-memory context to one subsequent research call on the same browser worker.
 """
 
 from __future__ import annotations
@@ -189,6 +190,19 @@ class BrowserHandoff:
         self._sign_in_choices: dict[str, bool] = {}
         self._permission_failures: dict[str, str] = {}
         self._deadline = None
+        self._transfer_requested = False
+
+    def prepare_for_transfer(self) -> None:
+        """Tell the human that the access choice will be used in the next research call."""
+        self._transfer_requested = True
+
+    def resume_for_research(self, cancelled: threading.Event) -> None:
+        """Reset call-local state, preserving only the chosen access and live context."""
+        self._cancelled = cancelled
+        self._deadline = None
+        self._permission_failures.clear()
+        self._failed_hosts.clear()
+        self._transfer_requested = False
 
     def _start_browser(self, sync_playwright) -> None:
         if self._browser is None:
@@ -281,8 +295,10 @@ class BrowserHandoff:
             '<main style="font:18px system-ui;max-width:720px;margin:60px auto">'
             f'<h1>Sign in to {escape(policy.name)}?</h1>'
             '<p>Sign in yourself in an isolated browser window to research permitted pages, '
-            'or decline sign-in and use only public evidence. This choice applies to the current tool call. '
-            'Your credentials will not be collected by the server.</p>'
+            'or decline sign-in and use only public evidence. '
+            + ('This choice and any authenticated browser session can be used for one subsequent research call within five minutes. '
+               if self._transfer_requested else 'This choice applies to the current tool call. ')
+            + 'Your credentials will not be collected by the server.</p>'
             '<button onclick="document.body.dataset.decision=\'sign_in\'">Sign in</button> '
             '<button onclick="document.body.dataset.decision=\'public\'">Use public evidence only</button> '
             '<button onclick="document.body.dataset.decision=\'cancel\'">Cancel research</button></main>',
@@ -359,7 +375,9 @@ class BrowserHandoff:
                     'using the site’s normal authentication (even if the page is already publicly visible, '
                     'if you opted for sign-in), then return to the requested page (copy the URL above if necessary). '
                     'Do not send credentials to your agent. Return here and select Continue '
-                    'when the research page is visible to return parsed evidence to your MCP client. If blocked, cancel.</p>'
+                    + ('when the research page is visible to prepare the browser for one subsequent research call. No evidence is returned yet. '
+                       if self._transfer_requested else 'when the research page is visible to return parsed evidence to your MCP client. ')
+                    + 'If blocked, cancel.</p>'
                     '<button id="continue" onclick="document.body.dataset.decision=\'continue\'">Continue</button> '
                     '<button id="cancel" onclick="document.body.dataset.decision=\'cancel\'">Cancel</button></main>'
                 )
@@ -410,28 +428,42 @@ class BrowserHandoff:
             ) from None
 
     def close(self) -> None:
+        browser, playwright = self._browser, self._playwright
+        self._browser = self._playwright = None
+        self._contexts.clear()
         try:
-            if self._browser is not None:
+            if browser is not None:
                 from playwright.sync_api import Error
                 with suppress(Error):
-                    self._browser.close()
+                    browser.close()
         finally:
-            if self._playwright is not None:
-                self._playwright.stop()
+            if playwright is not None:
+                from playwright.sync_api import Error
+                with suppress(Error):
+                    playwright.stop()
 
 
 _active: ContextVar[BrowserHandoff | None] = ContextVar("browser_auth", default=None)
 
 
 @contextmanager
-def browser_auth_scope(cancelled: threading.Event | None = None):
-    """Bind a temporary handoff to one research operation (not the server lifetime)."""
-    session = BrowserHandoff(cancelled) if os.getenv(BROWSER_AUTH_ENV) == "1" else None
+def bind_browser_handoff(session: BrowserHandoff | None):
+    """Bind a caller-owned context without changing its lifetime."""
     token = _active.set(session)
     try:
         yield
     finally:
         _active.reset(token)
+
+
+@contextmanager
+def browser_auth_scope(cancelled: threading.Event | None = None):
+    """Bind a temporary handoff to one research operation (not the server lifetime)."""
+    session = BrowserHandoff(cancelled) if os.getenv(BROWSER_AUTH_ENV) == "1" else None
+    try:
+        with bind_browser_handoff(session):
+            yield
+    finally:
         if session is not None:
             session.close()
 

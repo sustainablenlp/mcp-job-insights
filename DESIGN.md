@@ -110,7 +110,7 @@ operation in a serialized worker thread under `browser_auth_scope()`, keeping
 the synchronous Playwright lifecycle off the MCP event loop and preserving
 stdio for protocol messages. Python callers may explicitly use that same scope.
 
-Each tool-call scope owns a temporary headed Google Chrome instance by default
+Each ordinary tool-call scope owns a temporary headed Google Chrome instance by default
 (Playwright launches the installed stable Chrome channel). `JOB_INSIGHTS_BROWSER_CHANNEL=chromium`
 explicitly selects the bundled browser instead. No default user profile is
 attached and a failed Chrome launch does not silently switch channels.
@@ -129,7 +129,8 @@ After Continue the provider context goes offline, other pages close, and the
 requested HTTPS destination must match. Only then is bounded markup supplied
 to the established source parser, without caching authenticated HTML. Further
 eligible pages within that scope can reuse the in-memory login but require
-their own confirmation. The scope closes the browser on exit. There is no
+their own confirmation. The scope closes the browser on exit (except when the explicit authentication
+tool transfers its caller-owned context to a one-use session). There is no
 credential collection, cookie export, private-feed access, automatic challenge
 handling, or use of browser fallback to override robots/permission checks.
 Headless Docker and unsupported sources retain manual fallback links.
@@ -162,6 +163,50 @@ decline. Specialized clients use the same preflight after their own
 permission/robots checks. All MCP tools enter the same lifecycle
 scope. API requests using headers must not opt into browser authentication,
 and manual-only sources remain manual unless their access policies are reviewed.
+
+## Standalone authentication tool
+
+The MCP adapter exposes `authenticate_source(provider, company)` and
+`release_auth_session(auth_session_id)`. Calling the former with no provider
+lists the trusted registrations, including compatible research tool names.
+`client/auth_registry.py` registers each eligible provider via one immutable
+`AuthProvider` entry: a `BrowserAuthPolicy`, whether company is required, a
+trusted URL builder that performs provider permission and robots checks
+without fetching evidence, and the compatible tool identifiers. The same
+clients' `check_research_url` or `LayoffHTTP.check_allowed` checks are reused
+by ordinary research and standalone authentication.
+
+```python
+# Trusted adapter code, not arbitrary model/user-provided URLs or policies.
+AuthProvider(
+    policy=REPORT_POLICY,
+    requires_company=True,
+    prepare_url=prepare_allowed_report_url,  # permission + robots, no evidence
+    research_tools=("fetch_report",),
+)
+```
+
+`client/auth_sessions.py` owns a single serialized ThreadPoolExecutor worker:
+Playwright is thread-affine, so an explicit login and its consuming research
+call cannot be delegated to unrelated default executor threads. The broker
+uses the existing BrowserHandoff and permission/robots checks. On an explicit
+sign-in choice the operator confirms the permitted page, then its context is
+made offline and all pages close. The broker discards the rendered markup and
+retains only the live in-memory browser context and access choice; a public-only
+choice retains no browser. An opaque random handle identifies the context
+inside one MCP process. One matching research call may consume it within
+five minutes. Research repeats ordinary permission/robots checks, preserves
+per-page human confirmation, and closes the context in finally. Wrong-tool,
+missing, expired and reused handles never authorize research. Abandoned
+sessions can be explicitly released, are revoked on replacement, expire on
+the owning worker using a scheduled cleanup, and close on server shutdown.
+A maximum of four pending sessions bounds resources. Cancellation is propagated
+to the worker and an unclaimed session created during cancellation is revoked.
+
+Normal calls without a handle retain their existing automatic authentication
+flow and one-call lifetime. SEC, Crunchbase, Reddit and manual-only sources
+never participate. Native MCP registration must use the local desktop for the
+browser to be visible; this tool does not create a remote browser service.
 
 ## Reddit search
 
