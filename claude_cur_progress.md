@@ -70,3 +70,5 @@
 - Removed per-provider environment setup for native desktop operators: Blind and TrueUp default to selected, with an offline per-provider first-use authorization prompt and process-local decisions. Explicit 0 disables and explicit 1 remains an authorization attestation.
 
 - Changed the native handoff to installed Google Chrome by default and kept bundled Chromium as an explicit channel. No existing Chrome profile is attached; generic error and successful public-page behavior are unchanged.
+
+- Blind research now prefers authenticated browser access. Each tool-call scope asks for sign-in vs public-only after permission and robots checks, before evidence retrieval/cache reads. Decline suppresses later sign-in prompts; cancel or failure does not fall back. Other sources retain sign-in-on-demand.

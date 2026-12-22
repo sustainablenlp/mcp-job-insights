@@ -2,7 +2,9 @@
 
 ## Current state
 
-- Native handoff now uses installed Google Chrome by default in fresh isolated contexts; bundled Chromium requires explicit browser-channel selection. The Make dependency validates Chrome headlessly or provisions Chromium. Public/cache hits still do not trigger sign-in; live desktop sign-in is pending verification.
+- Blind evidence calls now offer sign-in before retrieval or public cache access after permission/robots checks. Decline stays public-only for that call, while cancel/failure stops Blind without fallback. Other providers retain authentication-on-demand; offline topic listing never prompts.
+
+- Native handoff now uses installed Google Chrome by default in fresh isolated contexts; bundled Chromium requires explicit browser-channel selection. The Make dependency validates Chrome headlessly or provisions Chromium. For other providers, public/cache hits do not trigger sign-in; live desktop sign-in is pending verification.
 
 - Blind and TrueUp are selected by default without per-source environment setup. On a native desktop the first-use offline prompt confirms prior written permission, remembering the decision per provider for the running MCP process; explicit 0 disables access. Headless use still requires an authorized explicit setting.
 

@@ -18,6 +18,7 @@ from bs4 import BeautifulSoup
 
 from client.browser_auth import (
     BrowserAuthError, BrowserAuthPolicy, access_page_kind, classify_auth_response, read_authenticated,
+    read_preferred_authenticated,
 )
 
 from client.source_permissions import source_permitted
@@ -250,6 +251,14 @@ class BlindClient:
         robots = self._load_robots()
         if not robots.can_fetch(USER_AGENT, url):
             raise BlindBlocked(f"Blind robots.txt disallows {parsed.path}; request refused.")
+        # Offer authenticated research before any anonymous evidence request
+        # or cache read, but only for permission- and robots-checked URLs.
+        try:
+            rendered = read_preferred_authenticated(url, BLIND_BROWSER_POLICY)
+        except BrowserAuthError as exc:
+            raise BlindAuthenticationRequired(str(exc)) from exc
+        if rendered is not None:
+            return rendered
         try:
             body = self._request(url)
             # Old caches may contain a sign-in interstitial; never parse it as evidence.

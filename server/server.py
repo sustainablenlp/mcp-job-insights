@@ -49,13 +49,13 @@ async def get_company_topics(company: str) -> list[dict[str, str]]:
 async def search_blind(
     company: str, topic: str, limit: int = DEFAULT_POST_LIMIT
 ) -> list[dict[str, Any]]:
-    """Search one public topic page; permitted sign-in can use local human handoff. Never calls Blind /search/."""
+    """Search one permitted Blind topic; local calls offer sign-in or public-only evidence first. Never calls Blind /search/."""
     return await _research(api.search_blind, company, topic, limit)
 
 
 @mcp.tool()
 async def read_blind_post(url: str) -> dict[str, str]:
-    """Read one public post and comments (about 6,000 chars); permitted sign-in can use local human handoff."""
+    """Read one permitted Blind post and comments (about 6,000 chars); local calls offer sign-in or public-only first."""
     return await _research(api.read_blind_post, url)
 
 
@@ -65,7 +65,7 @@ async def research_company(
     question: str,
     max_posts: int = DEFAULT_POST_LIMIT,
 ) -> dict[str, Any]:
-    """Return topic-matched Blind evidence for a natural-language question, not a verdict."""
+    """Return topic-matched Blind evidence, not a verdict; local calls offer sign-in or public-only first."""
     return await _research(api.research_company, company, question, max_posts)
 
 
@@ -75,7 +75,7 @@ async def deep_dive_company(
     areas: list[str] | None = None,
     max_posts_per_area: int = DEFAULT_POSTS_PER_AREA,
 ) -> dict[str, Any]:
-    """Return public Blind evidence grouped by requested checklist areas (all 10 by default)."""
+    """Return permitted Blind evidence by checklist area (all 10 by default); local calls offer sign-in or public-only first."""
     return await _research(api.deep_dive_company, company, areas, max_posts_per_area)
 
 
@@ -83,7 +83,7 @@ async def deep_dive_company(
 async def culture_reviews(
     company: str, max_posts_per_area: int = DEFAULT_POSTS_PER_AREA
 ) -> dict[str, Any]:
-    """Find culture, work-life balance, benefits and red flags with source access status."""
+    """Find culture, work-life balance, benefits and red flags; local Blind access offers sign-in or public-only first."""
     return await _research(api.culture_reviews, company, max_posts_per_area)
 
 

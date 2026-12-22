@@ -48,10 +48,12 @@ signed-in profile. If you prefer bundled Chromium, explicitly set
 desktop.** Blind and TrueUp are selected by default. The first requested use
 of each opens an offline prompt to confirm prior written provider permission.
 Choose **I have permission** only if authorized, or **Skip source**. The
-decision is remembered for the running MCP server process. If a permitted
-source then requires login or SSO, the separate authentication handoff opens
-Google Chrome, waits for your sign-in and confirmation, and resumes the original
-tool call. See [human-assisted authentication](#human-assisted-authentication-local-desktop).
+decision is remembered for the running MCP server process. On each Blind
+evidence-retrieval call, after permission and robots checks, Chrome offers
+**Sign in** or **Use public evidence only** before any evidence fetch or cache
+read. Accepting opens the actual Blind page for human login; declining keeps
+the whole call public-only. Other registered sources offer sign-in on a
+genuine authentication requirement. See [human-assisted authentication](#human-assisted-authentication-local-desktop).
 
 ### Codex
 
@@ -62,7 +64,7 @@ In `~/.codex/config.toml`, add or replace the server entry:
 command = "make"
 args = ["--no-print-directory", "-C", "/absolute/path/to/mcp-job-insights", "run"]
 env = { JOB_INSIGHTS_BROWSER_AUTH = "1" }
-tool_timeout_sec = 300
+tool_timeout_sec = 420
 ```
 
 Alternatively register the same launch command from the CLI; set the longer
@@ -118,9 +120,9 @@ configuration.
 ```
 
 For another stdio client use the same command, arguments, and environment.
-Configure its tool timeout to allow up to 120 seconds for the permission
-prompt and up to 120 seconds for sign-in, plus research latency (at least
-300 seconds is recommended). Restart the MCP client/server after editing
+Configure its tool timeout to allow up to 120 seconds each for the first-use
+permission prompt, Blind access-choice prompt, and sign-in, plus research
+latency (420 seconds is recommended). Restart the MCP client/server after editing
 the configuration. If the Docker installation is already configured under
 `job-insights`, replace that entry rather than registering a duplicate.
 
@@ -267,7 +269,7 @@ own, or omit it and its corresponding Docker flag if SEC lookup is not needed.
 command = "docker"
 args = ["run", "--rm", "-i", "-e", "JOB_INSIGHTS_BLIND_PERMISSION", "-e", "JOB_INSIGHTS_TRUEUP_PERMISSION", "-e", "JOB_INSIGHTS_SEC_CONTACT_EMAIL", "ghcr.io/sustainablenlp/mcp-job-insights:0.1.5"]
 env = { JOB_INSIGHTS_BLIND_PERMISSION = "1", JOB_INSIGHTS_TRUEUP_PERMISSION = "1", JOB_INSIGHTS_SEC_CONTACT_EMAIL = "your-real-contact@example.com" }
-tool_timeout_sec = 300
+tool_timeout_sec = 420
 ```
 
 For Claude Code, Cursor, Gemini CLI, VS Code, and other stdio clients, use the
@@ -312,9 +314,9 @@ The implemented sources are Blind's public company topic and post pages and
 MyVisaJobs public employer filing search, Indiana WARN notices, and recent SEC
 EDGAR restructuring filings, and opt-in TrueUp latest layoff reports. The server never enters credentials or uses Blind's
 `/search/` endpoint. Fetching Blind evidence requires operator permission
-from Teamblind. An opt-in native Google Chrome handoff supports genuine sign-in
-requirements across registered, permitted HTML research sources (currently Blind,
-MyVisaJobs, Indiana WARN and TrueUp). `culture_reviews` provides manual review sources by default.
+from Teamblind. The native Google Chrome handoff offers sign-in first for
+each Blind evidence call; other registered, permitted HTML research sources
+(MyVisaJobs, Indiana WARN and TrueUp) prompt on genuine sign-in requirements. `culture_reviews` provides manual review sources by default.
 Levels.fyi is a separate MCP server that can be registered alongside this one.
 
 **Install metadata:** The release uses the GHCR image
@@ -462,7 +464,7 @@ coverage and access status of each source.
   the local offline permission prompt (or explicitly set
   `JOB_INSIGHTS_TRUEUP_PERMISSION=1` only if authorized). Without confirmed
   permission TrueUp remains a manual link. Robots policy must also allow the request. With browser authentication enabled,
-  genuine sign-in requirements use the same local human handoff as Blind.
+  genuine sign-in requirements use the same shared local human handoff.
   Matching is by published company name (case/whitespace normalized);
   dates are reported dates, not confirmed effective dates, and counts may be
   undisclosed. Employee-reported entries are identified. Only recognized
@@ -576,11 +578,13 @@ Prior art worth reading before you extend this:
 
 ## Human-assisted authentication (local desktop)
 
-For a genuine sign-in interstitial, HTTP 401, or explicit sign-in/SSO redirect
-on any permitted HTML research source registered with the shared browser-authentication
-policy, the MCP server can pause its tool call and ask the operator to authenticate in a headed Google Chrome browser
-(by default, or explicitly selected bundled Chromium). This is opt-in; sign-in alone does not grant permission for automated
-collection. Set the following only when you have permission to collect the
+For Blind, every evidence-retrieval tool call offers sign-in before retrieving
+evidence (including cached public results). For other registered HTML sources,
+a genuine sign-in interstitial, HTTP 401, or explicit sign-in/SSO redirect
+triggers the same shared handoff. The server pauses and asks the operator to
+authenticate in headed Google Chrome (or explicitly selected bundled Chromium).
+Browser authentication is opt-in; sign-in alone does not grant permission for
+automated collection. Set the following only when you have permission to collect the
 requested evidence from the provider:
 
 - `JOB_INSIGHTS_BROWSER_AUTH=1` enables the provider-neutral human handoff for all
@@ -606,7 +610,7 @@ Codex, for example:
 command = "make"
 args = ["--no-print-directory", "-C", "/absolute/path/to/mcp-job-insights", "run"]
 env = { JOB_INSIGHTS_BROWSER_AUTH = "1" }
-tool_timeout_sec = 300
+tool_timeout_sec = 420
 ```
 
 No per-provider permission environment variables are necessary in this local
@@ -621,24 +625,34 @@ be installed by the operator; the server does not install or modify it.
 If using an installed `job-insights` command instead, run
 `make install-browser` from the checkout once with the same OS account.
 
-1. Ask the agent to run its normal company research tool. Public results still
-   use the ordinary HTTP client, cache, and robots policy. A successful public
-   search (including a recognized empty result) does not prompt for sign-in.
-   The offline permission confirmation window is not a provider login.
-2. When sign-in is actually required, a Google Chrome research window and a separate
-   **Job Insights — human sign-in** control window open. Sign in yourself in the
-   research window, including any SSO/MFA. Return to the exact requested
-   research page shown in the control window.
-3. Select **Continue** in the control window. The server takes the research
-   context offline and reads the already-rendered permitted page, without a
-   reload; the normal provider parser returns evidence to the original MCP
-   tool call. Select **Cancel** or close either window to stop; a failed or
-   cancelled handoff is not retried within that tool call.
-4. If later topics in the same call need sign-in, the temporary provider browser
-   context retains the login, but you must confirm each requested page again.
-   The authentication handoff has a 120-second total deadline per tool call
-   (the first-use permission prompt has its own 120-second deadline). Browser contexts
-   close when the call completes or fails; a new tool call may require login.
+1. Ask the agent to run a Blind evidence-retrieval tool such as
+   `search_blind`, `read_blind_post`, `research_company`,
+   `deep_dive_company`, or `culture_reviews`. After provider permission and
+   robots checks, an offline **Sign in to Blind?** control window opens
+   before any evidence HTTP request or cached evidence read. This occurs even
+   when public evidence is already available. `get_company_topics` only lists
+   candidate URLs offline and does not prompt.
+2. Choose **Sign in** or **Use public evidence only**. The latter uses ordinary
+   public HTTP/cache for the rest of that tool call and never re-prompts for
+   authentication, even if a public page then requires login. Closing the
+   choice window, cancelling, or timing out stops Blind access; it is not
+   treated as a public-only choice. Headless/browser-disabled use remains
+   public-only with explicit authorized provider permission.
+3. If you choose sign-in (or another provider requires sign-in), a Google Chrome
+   research window and a separate **Job Insights — human sign-in** control
+   window open. Sign in yourself, even if the target page is public, including
+   any SSO/MFA. Return to the exact requested research page shown in the control
+   window. Select **Continue** only after completing sign-in. The server takes
+   the context offline and parses the already-rendered, permitted page without
+   a reload. Private feeds and channels remain out of scope.
+4. The access choice is remembered only for the current tool call. If sign-in was
+   chosen, later topics reuse the same temporary provider context; each page
+   still needs confirmation. Cancel, timeout, a wrong destination or a
+   generic access denial stops browser access with no anonymous fallback or
+   automated retry. The first-use permission prompt and Blind access-choice
+   prompt each have a 120-second deadline; the browser handoff has a separate
+   120-second total deadline per call. All browser contexts close when the call
+   completes or fails; the next Blind evidence tool call offers sign-in again.
 
 A fresh isolated context is used even with installed Google Chrome; the
 server never connects to your existing signed-in Chrome profile. No password,
@@ -784,7 +798,7 @@ In `~/.codex/config.toml`:
 command = "make"
 args = ["--no-print-directory", "-C", "/absolute/path/to/mcp-job-insights", "run"]
 env = { JOB_INSIGHTS_BROWSER_AUTH = "1" }
-tool_timeout_sec = 300
+tool_timeout_sec = 420
 
 [mcp_servers.levels-fyi]
 url = "https://mcp.levels.fyi/"

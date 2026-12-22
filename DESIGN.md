@@ -94,10 +94,15 @@ use, before requests or cached evidence. Decisions are process-local and
 independent by provider. Explicit `0` disables a provider; explicit `1` is an
 operator attestation for authorized headless/noninteractive use. Missing scope,
 decline or timeout fails closed. No consent is persisted to disk.
-The source client first verifies its normal permission and
-robots policy, then distinguishes genuine authentication requirements from
-generic denial, rate limiting, and access challenges. Only the former can
-request the opt-in browser handoff. The MCP adapter invokes the same library
+The source client first verifies its normal permission and robots policy.
+Blind calls `read_preferred_authenticated` before reading public evidence
+or its cache. A local offline sign-in choice is recorded per provider and
+tool-call scope: accept first invokes the existing browser handoff; decline
+uses public HTTP/cache and suppresses later sign-in prompts. Cancellation or
+failure reports a blocker and never silently switches to public evidence.
+The offline URL-listing tool is not affected. Other adapters distinguish
+genuine authentication requirements from generic denial, rate limiting, and
+access challenges, and hand off only on genuine sign-in barriers. The MCP adapter invokes the same library
 operation in a serialized worker thread under `browser_auth_scope()`, keeping
 the synchronous Playwright lifecycle off the MCP event loop and preserving
 stdio for protocol messages. Python callers may explicitly use that same scope.

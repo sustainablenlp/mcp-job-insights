@@ -24,6 +24,7 @@ def configured_client(client, response, robots="User-agent: *\nDisallow:"):
 
 @pytest.mark.unit
 @pytest.mark.parametrize("response", [
+    httpx.Response(200, text=TOPIC),
     httpx.Response(401),
     httpx.Response(200, text=SIGN_IN),
     httpx.Response(302, headers={"Location": "/login"}),
@@ -40,6 +41,7 @@ def test_blind_authentication_handoff_returns_parsed_posts_without_caching(
     def handoff(self, url, policy):
         seen.append(url)
         return TOPIC
+    monkeypatch.setattr(browser_auth.BrowserHandoff, "offer_sign_in", lambda *_: True)
     monkeypatch.setattr(browser_auth.BrowserHandoff, "read", handoff)
     with browser_auth.browser_auth_scope():
         posts = client.search_blind("Acme", "culture")
@@ -65,6 +67,12 @@ def test_blind_does_not_open_browser_on_non_auth_or_policy_denial(
     monkeypatch.setenv("JOB_INSIGHTS_BLIND_PERMISSION", "1" if permitted else "0")
     monkeypatch.setenv("JOB_INSIGHTS_BROWSER_AUTH", "1")
     client = configured_client(BlindClient(tmp_path), response, robots)
+    def public_only(self, policy):
+        # An accepted robots policy may show the offline offer; after decline,
+        # public HTTP errors must not open the provider browser.
+        assert permitted and robots == "User-agent: *\nDisallow:"
+        return False
+    monkeypatch.setattr(browser_auth.BrowserHandoff, "offer_sign_in", public_only)
     monkeypatch.setattr(browser_auth.BrowserHandoff, "read",
                         lambda *_: pytest.fail("Policy denial opened a browser"))
     with browser_auth.browser_auth_scope():
@@ -406,3 +414,179 @@ def test_invalid_browser_channel_fails_without_launch(monkeypatch):
     with pytest.raises(browser_auth.BrowserAuthError, match="JOB_INSIGHTS_BROWSER_CHANNEL"):
         browser_auth.launch_browser(playwright, headless=True)
     playwright.chromium.launch.assert_not_called()
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("accept", [True, False])
+def test_blind_prompts_before_public_search_and_remembers_choice_for_tool_call(
+    tmp_path, monkeypatch, accept,
+):
+    from unittest.mock import Mock
+    from client import browser_auth
+    monkeypatch.setenv("JOB_INSIGHTS_BLIND_PERMISSION", "1")
+    monkeypatch.setenv("JOB_INSIGHTS_BROWSER_AUTH", "1")
+    client = BlindClient(tmp_path)
+    client._client.close()
+    events = []
+
+    def reply(request):
+        events.append(request.url.path)
+        return httpx.Response(200, text="User-agent: *\nDisallow:" if request.url.path == "/robots.txt" else TOPIC)
+
+    client._client = httpx.Client(transport=httpx.MockTransport(reply), follow_redirects=False)
+    monkeypatch.setattr("client.blind_client.REQUEST_INTERVAL_SECONDS", 0)
+    def choose(self, policy):
+        events.append("offer")
+        return accept
+    def render(self, url, policy):
+        events.append("authenticated")
+        return TOPIC
+    monkeypatch.setattr(browser_auth.BrowserHandoff, "offer_sign_in", choose)
+    monkeypatch.setattr(browser_auth.BrowserHandoff, "read", render)
+    try:
+        with browser_auth.browser_auth_scope():
+            for _ in range(2):
+                assert client.search_blind("Acme", "culture")[0].title == "Acme culture"
+        assert events == (["/robots.txt", "offer", "authenticated", "authenticated"] if accept else
+                          ["/robots.txt", "offer", "/company/Acme/posts/acme-culture"])
+        assert (client._read_cache(client.topic_url("Acme", "culture")) is None) == accept
+    finally:
+        client.close()
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("response", [
+    httpx.Response(401),
+    httpx.Response(200, text=SIGN_IN),
+    httpx.Response(302, headers={"Location": "/login"}),
+])
+def test_blind_public_only_choice_never_reprompts_after_auth_barrier(tmp_path, monkeypatch, response):
+    from unittest.mock import Mock
+    from client import browser_auth
+    monkeypatch.setenv("JOB_INSIGHTS_BLIND_PERMISSION", "1")
+    monkeypatch.setenv("JOB_INSIGHTS_BROWSER_AUTH", "1")
+    monkeypatch.setattr("client.blind_client.REQUEST_INTERVAL_SECONDS", 0)
+    client = configured_client(BlindClient(tmp_path), response)
+    offer = Mock(return_value=False)
+    monkeypatch.setattr(browser_auth.BrowserHandoff, "offer_sign_in", offer)
+    monkeypatch.setattr(browser_auth.BrowserHandoff, "read", lambda *_: pytest.fail("Public-only attempted sign-in"))
+    try:
+        with browser_auth.browser_auth_scope():
+            for _ in range(2):
+                with pytest.raises(BlindBlocked, match="public evidence only"):
+                    client.search_blind("Acme", "culture")
+        offer.assert_called_once()
+    finally:
+        client.close()
+
+
+@pytest.mark.unit
+def test_blind_failed_authentication_does_not_fall_back_to_public_or_retry(tmp_path, monkeypatch):
+    from unittest.mock import Mock
+    from client import browser_auth
+    monkeypatch.setenv("JOB_INSIGHTS_BLIND_PERMISSION", "1")
+    monkeypatch.setenv("JOB_INSIGHTS_BROWSER_AUTH", "1")
+    client = BlindClient(tmp_path)
+    client._client.close()
+    def reply(request):
+        assert request.url.path == "/robots.txt", "Accepted authentication must not fall back to anonymous HTTP"
+        return httpx.Response(200, text="User-agent: *\nDisallow:")
+    client._client = httpx.Client(transport=httpx.MockTransport(reply), follow_redirects=False)
+    offer = Mock(return_value=True)
+    monkeypatch.setattr(browser_auth.BrowserHandoff, "offer_sign_in", offer)
+    failed = Mock(side_effect=browser_auth.BrowserAuthError("Human handoff cancelled."))
+    monkeypatch.setattr(browser_auth.BrowserHandoff, "_read", failed)
+    try:
+        with browser_auth.browser_auth_scope():
+            with pytest.raises(BlindBlocked, match="cancelled"):
+                client.search_blind("Acme", "culture")
+            with pytest.raises(BlindBlocked, match="no automatic retry"):
+                client.search_blind("Acme", "culture")
+        offer.assert_called_once()
+        failed.assert_called_once()
+    finally:
+        client.close()
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("decision,expected", [("sign_in", True), ("public", False), ("cancel", None)])
+def test_sign_in_offer_is_offline_and_only_explicit_public_choice_declines(monkeypatch, decision, expected):
+    from unittest.mock import Mock
+    import playwright.sync_api
+    from client import browser_auth
+    runtime = Mock()
+    monkeypatch.setattr(playwright.sync_api, "sync_playwright", lambda: runtime)
+    browser = runtime.start.return_value.chromium.launch.return_value
+    context = browser.new_context.return_value
+    page = context.new_page.return_value
+    page.is_closed.return_value = False
+    page.evaluate.return_value = decision
+    session = browser_auth.BrowserHandoff()
+    try:
+        if expected is None:
+            with pytest.raises(browser_auth.BrowserAuthError, match="cancelled"):
+                session.offer_sign_in(BLIND_BROWSER_POLICY)
+        else:
+            assert session.offer_sign_in(BLIND_BROWSER_POLICY) is expected
+        browser.new_context.assert_called_once_with(offline=True, accept_downloads=False, service_workers="block")
+        page.goto.assert_not_called()
+        assert "Use public evidence only" in page.set_content.call_args.args[0]
+        context.close.assert_called_once()
+    finally:
+        session.close()
+
+
+@pytest.mark.unit
+def test_blind_cached_public_evidence_does_not_suppress_fresh_sign_in_offer(tmp_path, monkeypatch):
+    from unittest.mock import Mock
+    from client import browser_auth
+    monkeypatch.setenv("JOB_INSIGHTS_BLIND_PERMISSION", "1")
+    monkeypatch.setenv("JOB_INSIGHTS_BROWSER_AUTH", "1")
+    client = BlindClient(tmp_path)
+    target = client.topic_url("Acme", "culture")
+    client._write_cache(target, TOPIC.replace("Acme culture", "Acme cached culture"))
+    robots = Mock()
+    robots.can_fetch.return_value = True
+    monkeypatch.setattr(client, "_load_robots", lambda: robots)
+    offer = Mock(side_effect=[False, True])
+    monkeypatch.setattr(browser_auth.BrowserHandoff, "offer_sign_in", offer)
+    handoff = Mock(return_value=TOPIC)
+    monkeypatch.setattr(browser_auth.BrowserHandoff, "read", handoff)
+    try:
+        with browser_auth.browser_auth_scope():
+            assert client.search_blind("Acme", "culture")[0].title == "Acme cached culture"
+        with browser_auth.browser_auth_scope():
+            assert client.search_blind("Acme", "culture")[0].title == "Acme culture"
+        assert offer.call_count == 2
+        handoff.assert_called_once_with(target, BLIND_BROWSER_POLICY)
+        assert "cached culture" in client._read_cache(target)
+    finally:
+        client.close()
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("status", [403, 429])
+def test_browser_navigation_denial_is_not_an_authentication_retry(monkeypatch, status):
+    from unittest.mock import Mock
+    import playwright.sync_api
+    from client import browser_auth
+    runtime = Mock()
+    monkeypatch.setattr(playwright.sync_api, "sync_playwright", lambda: runtime)
+    browser = runtime.start.return_value.chromium.launch.return_value
+    context, control_context, page, control = (Mock() for _ in range(4))
+    browser.new_context.side_effect = [context, control_context]
+    context.new_page.return_value = page
+    context.pages = [page]
+    control_context.new_page.return_value = control
+    page.goto.return_value.status = status
+    session = browser_auth.BrowserHandoff()
+    url = "https://www.teamblind.com/company/Acme/posts/acme-culture"
+    try:
+        with pytest.raises(browser_auth.BrowserAuthError, match=f"HTTP {status}"):
+            session.read(url, BLIND_BROWSER_POLICY)
+        with pytest.raises(browser_auth.BrowserAuthError, match="no automatic retry"):
+            session.read(url, BLIND_BROWSER_POLICY)
+        page.goto.assert_called_once()
+        page.evaluate.assert_not_called()
+    finally:
+        session.close()

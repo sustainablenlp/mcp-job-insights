@@ -185,6 +185,7 @@ class BrowserHandoff:
         self._browser = None
         self._contexts = {}
         self._failed_hosts = set()
+        self._sign_in_choices: dict[str, bool] = {}
         self._deadline = None
 
     def _start_browser(self, sync_playwright) -> None:
@@ -197,15 +198,15 @@ class BrowserHandoff:
                 self._playwright = None
                 raise
 
-    def confirm_permission(self, provider: str) -> bool:
-        """Ask for prior provider authorization in an offline local window."""
+    def _offline_choice(self, markup: str, choices: set[str]) -> str:
+        """Wait for an explicit local human choice without provider traffic."""
         if self._cancelled.is_set():
-            return False
+            raise BrowserAuthError("MCP tool call cancelled.")
         deadline = time.monotonic() + HANDOFF_TIMEOUT_SECONDS
         try:
             from playwright.sync_api import Error, sync_playwright
         except ImportError:
-            return False
+            raise BrowserAuthError("Playwright is unavailable; use a local desktop.") from None
         try:
             self._start_browser(sync_playwright)
             context = self._browser.new_context(
@@ -213,39 +214,86 @@ class BrowserHandoff:
             )
             try:
                 page = context.new_page()
-                page.set_content(
-                    '<title>Job Insights — source permission</title>'
-                    '<main style="font:18px system-ui;max-width:720px;margin:60px auto">'
-                    f'<h1>Confirm {escape(provider)} permission</h1>'
-                    '<p>This window is offline. No request has been sent to this provider.'
-                    '</p><p>Only continue if you have prior written permission from the provider '
-                    'covering automated access, collection and use of the evidence. '
-                    'Having an account or being able to sign in is not sufficient.</p>'
-                    '<p>Your choice applies for this MCP server process. '
-                    'If you do not have permission, choose Skip.</p>'
-                    '<button onclick="document.body.dataset.decision=\'confirm\'">I have permission</button> '
-                    '<button onclick="document.body.dataset.decision=\'cancel\'">Skip source</button></main>'
-                )
+                page.set_content(markup)
                 page.bring_to_front()
-                while time.monotonic() < deadline and not self._cancelled.is_set():
+                while time.monotonic() < deadline:
+                    if self._cancelled.is_set():
+                        raise BrowserAuthError("MCP tool call cancelled.")
                     if page.is_closed():
-                        return False
+                        raise BrowserAuthError("Human prompt closed; handoff cancelled.")
                     decision = page.evaluate("document.body.dataset.decision || ''")
-                    if decision == "confirm":
-                        return True
-                    if decision == "cancel":
-                        return False
+                    if decision in choices:
+                        return decision
                     page.wait_for_timeout(250)
-                return False
+                raise BrowserAuthError("Human prompt timed out; no evidence was read.")
             finally:
                 with suppress(Error):
                     context.close()
-        except (Error, BrowserAuthError):
+        except Error:
+            raise BrowserAuthError("Could not display the local human prompt.") from None
+
+    def confirm_permission(self, provider: str) -> bool:
+        """Ask for prior provider authorization in an offline local window."""
+        try:
+            return self._offline_choice(
+                '<title>Job Insights — source permission</title>'
+                '<main style="font:18px system-ui;max-width:720px;margin:60px auto">'
+                f'<h1>Confirm {escape(provider)} permission</h1>'
+                '<p>This window is offline. No request has been sent to this provider.'
+                '</p><p>Only continue if you have prior written permission from the provider '
+                'covering automated access, collection and use of the evidence. '
+                'Having an account or being able to sign in is not sufficient.</p>'
+                '<p>Your choice applies for this MCP server process. '
+                'If you do not have permission, choose Skip.</p>'
+                '<button onclick="document.body.dataset.decision=\'confirm\'">I have permission</button> '
+                '<button onclick="document.body.dataset.decision=\'cancel\'">Skip source</button></main>',
+                {"confirm", "cancel"},
+            ) == "confirm"
+        except BrowserAuthError:
             return False
+
+    def offer_sign_in(self, policy: BrowserAuthPolicy) -> bool:
+        """Offer authenticated research before opening the source's evidence page."""
+        choice = self._offline_choice(
+            '<title>Job Insights — choose research access</title>'
+            '<main style="font:18px system-ui;max-width:720px;margin:60px auto">'
+            f'<h1>Sign in to {escape(policy.name)}?</h1>'
+            '<p>Sign in yourself in an isolated browser window to research permitted pages, '
+            'or decline sign-in and use only public evidence. This choice applies to the current tool call. '
+            'Your credentials will not be collected by the server.</p>'
+            '<button onclick="document.body.dataset.decision=\'sign_in\'">Sign in</button> '
+            '<button onclick="document.body.dataset.decision=\'public\'">Use public evidence only</button> '
+            '<button onclick="document.body.dataset.decision=\'cancel\'">Cancel research</button></main>',
+            {"sign_in", "public", "cancel"},
+        )
+        if choice == "cancel":
+            raise BrowserAuthError("Human authentication prompt cancelled.")
+        return choice == "sign_in"
+
+    def public_only(self, policy: BrowserAuthPolicy) -> bool:
+        return self._sign_in_choices.get(policy.host) is False
+
+    def prefer_authenticated(self, url: str, policy: BrowserAuthPolicy) -> str | None:
+        """Choose access once per provider per call; None means explicitly declined."""
+        policy.validate(url)
+        host = policy.host
+        if host in self._failed_hosts:
+            raise BrowserAuthError("Earlier authentication handoff stopped; no automatic retry.")
+        if host not in self._sign_in_choices:
+            try:
+                self._sign_in_choices[host] = self.offer_sign_in(policy)
+            except BrowserAuthError:
+                self._failed_hosts.add(host)
+                raise
+        if self.public_only(policy):
+            return None
+        return self.read(url, policy)
 
     def read(self, url: str, policy: BrowserAuthPolicy) -> str:
         policy.validate(url)
         host = policy.host
+        if self.public_only(policy):
+            raise BrowserAuthError("You selected public evidence only; sign-in was not attempted.")
         if host in self._failed_hosts:
             raise BrowserAuthError("Earlier authentication handoff stopped; no automatic retry.")
         try:
@@ -286,14 +334,17 @@ class BrowserHandoff:
                     '<h1>Sign in to continue research</h1>'
                     f'<p>Source: {escape(policy.name)} ({escape(host)})</p><p>Requested page: <code>{escape(url)}</code></p>'
                     '<p>Switch to the research browser window, sign in yourself '
-                    'using the site’s normal authentication, then return to the requested page (copy the URL above if necessary). '
+                    'using the site’s normal authentication (even if the page is already publicly visible, '
+                    'if you opted for sign-in), then return to the requested page (copy the URL above if necessary). '
                     'Do not send credentials to your agent. Return here and select Continue '
                     'when the research page is visible to return parsed evidence to your MCP client. If blocked, cancel.</p>'
                     '<button id="continue" onclick="document.body.dataset.decision=\'continue\'">Continue</button> '
                     '<button id="cancel" onclick="document.body.dataset.decision=\'cancel\'">Cancel</button></main>'
                 )
                 try:
-                    page.goto(url, wait_until="domcontentloaded", timeout=15_000)
+                    response = page.goto(url, wait_until="domcontentloaded", timeout=15_000)
+                    if response is not None and response.status in (403, 429):
+                        raise BrowserAuthError(f"Research page denied access (HTTP {response.status}); no retry.")
                 except TimeoutError:
                     pass  # The person may complete navigation themselves.
                 control.bring_to_front()
@@ -371,7 +422,16 @@ def read_authenticated(url: str, policy: BrowserAuthPolicy) -> str:
             f"Sign-in required. Enable {BROWSER_AUTH_ENV}=1 on a local graphical desktop "
             "and use make install-browser, or review the source manually."
         )
+    if session.public_only(policy):
+        raise BrowserAuthError("You selected public evidence only; sign-in was not attempted.")
     return session.read(url, policy)
+
+
+def read_preferred_authenticated(url: str, policy: BrowserAuthPolicy) -> str | None:
+    """Offer sign-in before evidence retrieval when a native browser scope exists."""
+    policy.validate(url)
+    session = _active.get()
+    return session.prefer_authenticated(url, policy) if session is not None else None
 
 
 def confirm_source_permission(provider: str) -> bool | None:

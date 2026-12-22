@@ -106,6 +106,10 @@ def test_default_confirmation_precedes_provider_access(monkeypatch, tmp_path, an
         return answer
 
     monkeypatch.setattr(browser_auth.BrowserHandoff, "confirm_permission", confirm)
+    def choose_public(self, policy):
+        events.append("Blind sign-in offer")
+        return False
+    monkeypatch.setattr(browser_auth.BrowserHandoff, "offer_sign_in", choose_public)
     blind = BlindClient(tmp_path)
     robots = Mock()
     robots.can_fetch.return_value = True
@@ -126,4 +130,4 @@ def test_default_confirmation_precedes_provider_access(monkeypatch, tmp_path, an
                     trueup_layoffs("Acme", http)
         finally:
             blind.close()
-    assert events == (["Teamblind", "blind robots", "TrueUp", "trueup fetch"] if answer else ["Teamblind", "TrueUp"])
+    assert events == (["Teamblind", "blind robots", "Blind sign-in offer", "TrueUp", "trueup fetch"] if answer else ["Teamblind", "TrueUp"])
