@@ -224,3 +224,16 @@ recognized listing can report success. There is no website scraping or
 browser-based credential collection. The existing culture tool suggests
 Reddit as a separate lookup instead of silently searching it. See the
 README for Reddit's legacy API migration constraints.
+
+## Curated job discovery
+
+`client/discovery_sources.py` provides an offline catalog of user-curated
+LinkedIn references for startup and hiring discovery: Venture With Grace,
+Harmonic, and Grace Gong. `JobInsightsAPI.job_discovery_sources` exposes
+the same catalog through a thin MCP tool. Initialize instructions route job
+discovery requests to that tool first. Each source has a stable ID, exact
+manual-review link, coverage, related-source group, and explicit
+`browser_only` status. The catalog performs no provider calls, authentication,
+or verification of active listings; it is not an authenticated HTML adapter.
+Agents must corroborate leads against employer careers pages and use separate
+evidence tools for sponsorship and workplace research.

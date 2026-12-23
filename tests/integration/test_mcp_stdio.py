@@ -24,6 +24,7 @@ EXPECTED_TOOLS = {
     "get_company_topics",
     "green_card_sponsorship",
     "layoff_history",
+    "job_discovery_sources",
     "read_blind_post",
     "research_company",
     "search_blind",
@@ -67,6 +68,13 @@ async def _check_stdio(parameters: StdioServerParameters) -> None:
             initialized = await session.initialize()
             assert "use the job-insights research tools directly" in initialized.instructions
             assert "separate browser" in initialized.instructions
+            assert "call job_discovery_sources first" in initialized.instructions
+            discovery = await session.call_tool("job_discovery_sources", {})
+            assert not discovery.isError
+            assert {row["id"] for row in discovery.structuredContent["sources"]} == {
+                "venture_with_grace", "harmonic", "grace_gong",
+            }
+            assert all(row["status"] == "browser_only" for row in discovery.structuredContent["sources"])
             diagnostic = await session.call_tool("check_browser_handoff", {})
             assert not diagnostic.isError
             assert diagnostic.structuredContent["enabled"] is False

@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any, Protocol
 
 from client.blind_client import BlindClient, BlindPost, post_to_dict, topics_for_question
+from client.discovery_sources import job_discovery_sources
 from client.myvisajobs_client import MyVisaJobsClient, MyVisaJobsSource
 from client.reddit_client import RedditClient
 from job_insights.company import CompanyResearch
@@ -68,6 +69,10 @@ class JobInsightsAPI:
         """Return locally filtered, source-linked posts from one public topic page."""
         posts = self._blind.search_blind(company, topic, limit)
         return [post_to_dict(post) for post in posts]
+
+    def job_discovery_sources(self) -> dict[str, Any]:
+        """Return curated startup and hiring discovery references without fetching posts."""
+        return job_discovery_sources()
 
     def search_reddit(
         self, query: str, limit: int = DEFAULT_POST_LIMIT, subreddit: str | None = None,

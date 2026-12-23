@@ -5,7 +5,8 @@
 Research an employer before you apply or accept an offer. **MCP Job Insights**
 gives Claude Code, Codex, Cursor, and other MCP clients tools to find visa
 sponsorship filings, layoff records, company profiles, and workplace evidence
-with links back to the sources. Add the separate Levels.fyi MCP server for
+with links back to the sources, plus curated startup and hiring discovery
+references. Add the separate Levels.fyi MCP server for
 compensation research.
 
 ## Installation
@@ -317,6 +318,7 @@ Use job-insights tools to answer questions like:
 - Does Databricks sponsor H-1B? How much?
 - What does a senior engineer make at Google, base vs stock vs bonus?
 - Any layoffs at Meta in the last year? Rumors for next quarter?
+- Find startup and AI/ML hiring leads using `job_discovery_sources`; verify open roles on employer career pages and research the companies with the other tools.
 - Search Reddit for recent employee experiences at a company, using `search_reddit` alongside Blind and other sources.
 
 ## Server details
@@ -344,6 +346,8 @@ from Teamblind. The native Google Chrome handoff offers sign-in first for
 all registered, permitted HTML research sources (Blind, MyVisaJobs, Indiana WARN
 and TrueUp). `search_reddit` adds an approved compatible Reddit API search,
 while `culture_reviews` provides manual review sources by default.
+`job_discovery_sources` lists curated hiring and startup discovery references
+for manual review in both local and Registry installations.
 Levels.fyi is a separate MCP server that can be registered alongside this one.
 
 **Install metadata:** The release uses the GHCR image
@@ -357,6 +361,7 @@ needed for local startup.
 | `release_auth_session(auth_session_id)` | Local MCP runtime | Revoke an unused authentication session. |
 | `check_browser_handoff(interactive=False)` | Local MCP runtime | Diagnose whether local browser handoff is configured; optional offline headed prompt test. |
 | `search_blind(company, topic, limit)` | Blind (public pages) | **M0 implemented.** One topic for one company. Topics cover all 10 areas below. |
+| `job_discovery_sources()` | Curated LinkedIn references | List user-selected startup and hiring leads with exact links and access limitations; no automated retrieval. |
 | `search_reddit(query, limit=10, subreddit=None, sort="relevance")` | Approved Reddit API or manual link | Search public posts by keyword, optionally within a subreddit. Returns source links and bounded excerpts, or explicit access status. |
 | `get_company_topics(company)` | Blind | **M0 implemented.** Builds candidate topic URLs offline, without verifying that the pages exist. |
 | `read_blind_post(url)` | Blind | **M0 implemented.** Full text (capped ~6,000 chars) of one public Blind post, comments included. |
@@ -607,6 +612,36 @@ Prior art worth reading before you extend this:
   your session to read your feed and private channels. It warns that
   TeamBlind's ToS may prohibit browser automation. Our handoff is limited to
   permitted research pages; personal feeds and private channels remain manual.
+
+## Curated startup and job discovery sources
+
+Call `job_discovery_sources()` from MCP (or
+`JobInsightsAPI().job_discovery_sources()` from Python) at the start of job
+and startup discovery. The same offline catalog is available in native
+desktop and Docker/Registry installations; no environment variables are
+required.
+
+| Source | Focus |
+|---|---|
+| [Venture With Grace](https://www.linkedin.com/company/venturewithgrace/posts/) | Startup ecosystem and hiring announcements |
+| [Harmonic](https://www.linkedin.com/company/harmonicai/home/) | Startup discovery, funding and growth leads |
+| [Grace Gong](https://www.linkedin.com/in/gracegong/) | Founder and investor network updates |
+
+These are curated starting points, not verified current job listings.
+All three return `browser_only`: review manually, or use an independently
+authorized search provider. LinkedIn restricts automated collection; the MCP
+does not scrape posts, automate its sign-in or register it with
+`authenticate_source`. A human login does not grant automated access.
+Do not count overlapping Venture With Grace and Grace Gong announcements as
+independent confirmation.
+
+For each promising lead, verify the active role, location and compensation
+against the employer's official careers page. Then use `company_profile`,
+`visa_sponsorship`, `green_card_sponsorship`, `culture_reviews`,
+`layoff_history`, and other evidence tools as relevant. Confirm current H-1B
+transfer and I-485 Supplement J willingness directly with the employer;
+historical filings are not a guarantee. Cite the original dated posting
+when one is actually available, and distinguish unreviewed links from evidence.
 
 ## Reddit search
 

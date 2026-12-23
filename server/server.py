@@ -17,6 +17,10 @@ SERVER_NAME = "job-insights"
 DEFAULT_POST_LIMIT = 10
 
 SERVER_INSTRUCTIONS = (
+    "For job, startup or hiring-company discovery, call job_discovery_sources first. "
+    "Consult its curated sources as leads, not as fetched evidence; verify active roles "
+    "on official employer career pages and research sponsorship, culture and layoffs separately. "
+    "Manual-only links are not permission to automate LinkedIn or its sign-in. "
     "For company/job research involving Blind, TrueUp or other registered HTML sources, use "
     "the job-insights research tools directly (search_blind, culture_reviews, research_company, "
     "deep_dive_company, read_blind_post, layoff_history, visa_sponsorship or green_card_sponsorship). "
@@ -75,6 +79,12 @@ async def search_blind(
 ) -> list[dict[str, Any]]:
     """Search one permitted Blind topic. Call this directly for Blind research: the native MCP server automatically opens its own local Chrome sign-in/public-only prompt after permission and robots checks. Wait for the tool; do not use an external browser tool. Optionally pass a one-use auth_session_id from authenticate_source. Never calls Blind /search/."""
     return await _research(api.search_blind, company, topic, limit, auth_session_id=auth_session_id)
+
+
+@mcp.tool()
+async def job_discovery_sources() -> dict[str, Any]:
+    """List curated startup and hiring discovery sources (Venture With Grace, Harmonic and Grace Gong), exact links and evidence limitations. Call first for job discovery. Offline, manual review only; no job posts are fetched."""
+    return api.job_discovery_sources()
 
 
 @mcp.tool()
