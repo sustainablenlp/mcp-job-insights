@@ -5,7 +5,9 @@ from __future__ import annotations
 from typing import Any, Protocol
 
 from client.blind_client import BlindClient, BlindPost, post_to_dict, topics_for_question
+from client.discovery_sources import job_discovery_sources
 from client.myvisajobs_client import MyVisaJobsClient, MyVisaJobsSource
+from client.reddit_client import RedditClient
 from job_insights.company import CompanyResearch
 from job_insights.culture import CultureResearch
 from job_insights.layoffs import LayoffResearch
@@ -48,12 +50,14 @@ class JobInsightsAPI:
         visa_client: MyVisaJobsSource | None = None,
         layoff_source: LayoffSource | None = None,
         company_source: CompanyResearch | None = None,
+        reddit_client: RedditClient | None = None,
     ) -> None:
         self._blind = blind_client or BlindClient()
         self._culture = CultureResearch(self._blind)
         self._sponsorship = SponsorshipResearch(visa_client or MyVisaJobsClient())
         self._layoffs = layoff_source or LayoffResearch()
         self._companies = company_source or CompanyResearch()
+        self._reddit = reddit_client or RedditClient()
 
     def get_company_topics(self, company: str) -> list[dict[str, str]]:
         """List known topic URLs without making a network request."""
@@ -65,6 +69,17 @@ class JobInsightsAPI:
         """Return locally filtered, source-linked posts from one public topic page."""
         posts = self._blind.search_blind(company, topic, limit)
         return [post_to_dict(post) for post in posts]
+
+    def job_discovery_sources(self) -> dict[str, Any]:
+        """Return curated startup and hiring discovery references without fetching posts."""
+        return job_discovery_sources()
+
+    def search_reddit(
+        self, query: str, limit: int = DEFAULT_POST_LIMIT, subreddit: str | None = None,
+        sort: str = "relevance",
+    ) -> dict[str, Any]:
+        """Search Reddit posts using approved API access, or return a manual search link."""
+        return self._reddit.search_reddit(query, limit, subreddit, sort)
 
     def read_blind_post(self, url: str) -> dict[str, str]:
         """Return one public post and available comments, capped by the client."""

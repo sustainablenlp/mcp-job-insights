@@ -5,17 +5,201 @@
 Research an employer before you apply or accept an offer. **MCP Job Insights**
 gives Claude Code, Codex, Cursor, and other MCP clients tools to find visa
 sponsorship filings, layoff records, company profiles, and workplace evidence
-with links back to the sources. Add the separate Levels.fyi MCP server for
+with links back to the sources, plus curated startup and hiring discovery
+references. Add the separate Levels.fyi MCP server for
 compensation research.
 
+## Installation
+
+Choose the deployment that matches where your MCP client runs.
+
+| Installation | Transport | Interactive browser handoff |
+|---|---|---|
+| Native local checkout | stdio via `make run` | Yes, on your graphical desktop; no per-provider environment setup. |
+| Published remote package (MCP Registry / GHCR) | stdio via Docker on the agent host | No, headless; use manual source links for sign-in barriers. |
+
+The project provides a published installable package, not a hosted HTTP MCP
+endpoint. Both modes enforce provider permission and robots checks.
+
+<details open>
+<summary>Local MCP installation — native desktop (recommended for authentication)</summary>
+
+Use this setup on the laptop or desktop where you can personally interact
+with Google Chrome. It requires GitHub repository access, Python 3.12, `uv`,
+Make, and locally installed Google Chrome (the stable desktop browser). The repository is private, so obtain an authorized checkout first.
+
+```bash
+git clone https://github.com/sustainablenlp/mcp-job-insights.git
+cd mcp-job-insights
+make setup
+```
+
+Register the Make-based stdio command in your MCP client instead of starting
+the server in a separate terminal. Replace the example path with the actual
+absolute path to your checkout. Ensure the client can find `make`, `uv`,
+and Python 3.12 on its PATH (or use the full executable path/Make overrides).
+Native `make run` enables browser authentication by default and checks installed
+Google Chrome headlessly before starting the MCP server. Set
+`JOB_INSIGHTS_BROWSER_AUTH=0` explicitly for a headless Make launch.
+The Docker image and direct Python/installed executable remain noninteractive
+unless explicitly configured. The actual permission/sign-in
+windows use installed Chrome, not Playwright's bundled test Chromium.
+No browser installer modifies your system Chrome or opens your existing
+signed-in profile. If you prefer bundled Chromium, explicitly set
+`JOB_INSIGHTS_BROWSER_CHANNEL=chromium`; the Make dependency then installs it.
+
+**No per-provider permission environment variables are needed on a native
+desktop.** Blind and TrueUp are selected by default. The first requested use
+of each opens an offline prompt to confirm prior written provider permission.
+Choose **I have permission** only if authorized, or **Skip source**. The
+decision is remembered for the running MCP server process. On each registered
+HTML source's evidence-retrieval call (Blind, TrueUp, MyVisaJobs, Indiana WARN),
+after permission and robots checks, Chrome offers **Sign in** or
+**Use public evidence only** before any evidence fetch or cache read.
+Accepting opens the actual source page for human login; declining keeps
+that provider public-only for the call. See [human-assisted authentication](#human-assisted-authentication-local-desktop).
+
+### Codex
+
+In `~/.codex/config.toml`, add or replace the server entry. Use the **absolute
+path to the native checkout on your Mac**, not a Docker command or cloud browser
+tool. The checkout must include these changes (check your branch and pull
+the latest commit, or use the merged release).
+
+```toml
+[mcp_servers.job-insights]
+command = "make"
+args = ["--no-print-directory", "-C", "/absolute/path/to/mcp-job-insights", "run"]
+env = { JOB_INSIGHTS_BROWSER_AUTH = "1" }
+tool_timeout_sec = 420
+```
+
+Alternatively register the same launch command from the CLI; set the longer
+tool timeout in the resulting configuration if needed. If an entry with the
+same name already exists, edit it rather than adding a duplicate:
+
+```bash
+codex mcp add job-insights -- make --no-print-directory -C /absolute/path/to/mcp-job-insights JOB_INSIGHTS_BROWSER_AUTH=1 run
+codex mcp list
+```
+
+**Verify the registration before starting a new Codex session.** Run
+`codex mcp get job-insights` or inspect the effective configuration.
+The command should be `make`, not `docker`, and the checkout path should be
+the one containing the current PR/release. Restart Codex after changes;
+`/mcp` in an interactive session can show connected tools.
+
+Use Codex normally: ask for company research, without requesting a browser
+or sign-in separately. The MCP server's initialization instructions and tool
+descriptions direct the agent to call the evidence tools directly and wait for
+the automatic local Chrome prompt. The MCP server cannot show a prompt if
+the agent never invokes an evidence tool.
+
+### Claude Code
+
+```bash
+claude mcp add --scope user --transport stdio job-insights -- make --no-print-directory -C /absolute/path/to/mcp-job-insights JOB_INSIGHTS_BROWSER_AUTH=1 run
+claude mcp list
+```
+
+Or merge the JSON entry below into your MCP configuration.
+
+### Cursor, Gemini CLI, and Claude Code (JSON)
+
+Merge the entry into `mcpServers` in `~/.cursor/mcp.json`, Gemini CLI's
+`~/.gemini/settings.json`, or Claude Code's user/project MCP configuration.
+
+```json
+{
+  "mcpServers": {
+    "job-insights": {
+      "command": "make",
+      "args": ["--no-print-directory", "-C", "/absolute/path/to/mcp-job-insights", "run"],
+      "env": { "JOB_INSIGHTS_BROWSER_AUTH": "1" }
+    }
+  }
+}
+```
+
+### VS Code
+
+Merge the entry into `servers` in `.vscode/mcp.json` or your user MCP
+configuration.
+
+```json
+{
+  "servers": {
+    "job-insights": {
+      "type": "stdio",
+      "command": "make",
+      "args": ["--no-print-directory", "-C", "/absolute/path/to/mcp-job-insights", "run"],
+      "env": { "JOB_INSIGHTS_BROWSER_AUTH": "1" }
+    }
+  }
+}
+```
+
+For another stdio client use the same command, arguments, and environment.
+Configure its tool timeout to allow up to 120 seconds each for the first-use
+permission prompt, access-choice prompt, and sign-in per provider, plus research
+latency (420 seconds is recommended). Restart the MCP client/server after editing
+the configuration. If the Docker installation is already configured under
+`job-insights`, replace that entry rather than registering a duplicate.
+
+**Optional settings** (set in the MCP server environment, not in chat):
+
+| Setting | Native desktop default / purpose |
+|---|---|
+| `JOB_INSIGHTS_BROWSER_AUTH` | Native `make run` defaults to `1`; set `0` for noninteractive use. Direct executable/Docker default to noninteractive. |
+| `JOB_INSIGHTS_BROWSER_CHANNEL` | Defaults to `chrome` (installed Google Chrome); explicitly choose `chromium` for bundled Playwright Chromium. |
+| `JOB_INSIGHTS_BLIND_PERMISSION` | Leave unset for first-use confirmation; `0` disables; explicit `1` attests prior written permission. |
+| `JOB_INSIGHTS_TRUEUP_PERMISSION` | Leave unset for first-use confirmation; `0` disables; explicit `1` attests prior written permission. |
+| `JOB_INSIGHTS_SEC_CONTACT_EMAIL` | Optional for startup; required for SEC EDGAR evidence. Use your real contact email. |
+| `JOB_INSIGHTS_CRUNCHBASE_API_KEY` | Only needed for an authorized Crunchbase API lookup. |
+| `JOB_INSIGHTS_REDDIT_PERMISSION` | Set to `1` only with Reddit approval for this API use. |
+| `JOB_INSIGHTS_REDDIT_ACCESS_TOKEN` | Approved compatible Reddit OAuth access token with read scope. |
+| `JOB_INSIGHTS_REDDIT_USER_AGENT` | Honest Reddit-compliant app identifier. See [Reddit search](#reddit-search). |
+
+**Alternative executable installation:** if you prefer an installed
+`job-insights` command rather than Make launching the server, install from
+the checkout with `uv tool install --python 3.12 --editable .`. Run
+`make install-browser` once from the checkout under the same OS account
+to validate the selected browser; register `job-insights` with no arguments and
+`JOB_INSIGHTS_BROWSER_AUTH=1` in its environment. The Make launch above
+is preferred because its dependencies are automatic.
+
+</details>
+
 <details>
-<summary>Install from the MCP Registry</summary>
+<summary>Remote/package installation — MCP Registry and GHCR (headless)</summary>
 
 Find `io.github.sustainablenlp/mcp-job-insights` in the
 [official MCP Registry](https://registry.modelcontextprotocol.io/?q=mcp-job-insights).
-The listing provides a versioned GHCR image that runs locally over stdio.
-Start Docker on the machine where your agent runs. To pin another release,
-replace the image tag in the examples with a published version from the listing.
+The listing provides a versioned GHCR image; no source checkout or Python
+installation is needed. Start Docker **on the machine where the MCP client
+runs** (your laptop, a remote development machine, or a headless agent host).
+The client launches the image over stdio, not through an HTTP endpoint.
+This project does not currently publish a remotely hosted MCP URL.
+The Registry search/listing URL is for discovery, not an MCP server endpoint.
+
+Pull the published release if you want to install it before registration:
+
+```bash
+docker pull ghcr.io/sustainablenlp/mcp-job-insights:0.1.5
+```
+
+To pin another release, replace the image tag in the examples with a published
+version from the listing. New source-checkout changes become available to
+package users after the release workflow publishes them; use a release that
+includes the authentication and permission changes described here.
+
+**Headless limitation:** the published image does not include a graphical
+browser runtime. Do not enable `JOB_INSIGHTS_BROWSER_AUTH` in Docker or expect
+a browser on your laptop to open from a remote/headless MCP host. For interactive
+permission confirmation and SSO, use the native desktop installation instead.
+Headless Blind and TrueUp lookups require authorized explicit permission
+settings (see below), and genuine sign-in barriers return a source error or
+manual link rather than opening a browser.
 
 ### Codex
 
@@ -89,63 +273,38 @@ with **MCP: List Servers**.
 Use `docker` as the command and `run --rm -i ghcr.io/sustainablenlp/mcp-job-insights:0.1.5`
 as its arguments. Keep `-i` so the agent can communicate with the server over stdin.
 
-For SEC filings, set `JOB_INSIGHTS_SEC_CONTACT_EMAIL` in the client's
-environment and pass `-e JOB_INSIGHTS_SEC_CONTACT_EMAIL` before the image name.
-Operators with Teamblind permission can set `JOB_INSIGHTS_BLIND_PERMISSION=1`
-and pass `-e JOB_INSIGHTS_BLIND_PERMISSION` the same way. For a source checkout,
-see [development setup](#development-setup) and the local instructions for
-[Claude Code](#use-in-claude-code-local-checkout) and [Codex](#use-in-codex).
+Blind and TrueUp are selected by default, but the headless image cannot ask
+for authorization. Without confirmed permission both remain manual sources.
+If you have prior written provider permission, set the corresponding value
+to `1` **on the MCP client host**. Explicit `0` disables that source.
+Pass values into Docker using `-e NAME` before the image name. SEC EDGAR
+also needs `JOB_INSIGHTS_SEC_CONTACT_EMAIL`; Crunchbase needs
+`JOB_INSIGHTS_CRUNCHBASE_API_KEY` only for its opt-in API lookup. For approved
+Reddit API access, forward `-e JOB_INSIGHTS_REDDIT_PERMISSION`,
+`-e JOB_INSIGHTS_REDDIT_ACCESS_TOKEN`, and `-e JOB_INSIGHTS_REDDIT_USER_AGENT`
+the same way, using the MCP host environment. See [Reddit search](#reddit-search).
 
-</details>
+For example, an authorized headless Codex installation can use the following
+entry in `~/.codex/config.toml` on the agent host. **Include only the
+provider permission values for which you have prior written authorization**;
+leave them out if not authorized. Replace the SEC contact email with your
+own, or omit it and its corresponding Docker flag if SEC lookup is not needed.
 
-<details>
-<summary>Install from a local checkout without Docker</summary>
-
-From the repository root, install the `job-insights` command with Python 3.12:
-
-```bash
-uv tool install --python 3.12 --editable .
+```toml
+[mcp_servers.job-insights]
+command = "docker"
+args = ["run", "--rm", "-i", "-e", "JOB_INSIGHTS_BLIND_PERMISSION", "-e", "JOB_INSIGHTS_TRUEUP_PERMISSION", "-e", "JOB_INSIGHTS_SEC_CONTACT_EMAIL", "ghcr.io/sustainablenlp/mcp-job-insights:0.1.5"]
+env = { JOB_INSIGHTS_BLIND_PERMISSION = "1", JOB_INSIGHTS_TRUEUP_PERMISSION = "1", JOB_INSIGHTS_SEC_CONTACT_EMAIL = "your-real-contact@example.com" }
+tool_timeout_sec = 420
 ```
 
-The installed command uses this checkout, so keep it at the same path. If your
-agent can’t find `job-insights`, use the full executable path in the directory
-printed by `uv tool dir --bin`.
-
-**Codex, Claude Code, and Gemini CLI** — run the command for your agent:
-
-```bash
-codex mcp add job-insights -- job-insights
-claude mcp add --scope user --transport stdio job-insights -- job-insights
-gemini mcp add --scope user --transport stdio job-insights job-insights
-```
-
-**Cursor** — merge this entry into `mcpServers` in `~/.cursor/mcp.json`
-or your project's `.cursor/mcp.json`. The same entry works in Gemini CLI's
-`settings.json` if you prefer editing the config file.
-
-```json
-{
-  "mcpServers": {
-    "job-insights": { "command": "job-insights", "args": [] }
-  }
-}
-```
-
-**VS Code** — merge this entry into `servers` in `.vscode/mcp.json` or your
-editor-managed user MCP configuration:
-
-```json
-{
-  "servers": {
-    "job-insights": { "type": "stdio", "command": "job-insights", "args": [] }
-  }
-}
-```
-
-**Other coding agents** — add a stdio server with command `job-insights`
-and no arguments. Set any optional provider variables in your agent's server
-environment. If you already configured the Docker install under the same name,
-replace that entry with the local command.
+For Claude Code, Cursor, Gemini CLI, VS Code, and other stdio clients, use the
+same Docker arguments and corresponding server environment values in their
+configuration. Remove both the `-e NAME` argument pair and the environment
+value for a setting you do not need. Do not forward credentials in agent chat
+or commit API keys to a project configuration file. Restart the MCP server
+after changing its environment. If a source requires sign-in, use the native
+desktop MCP installation or the returned manual link.
 
 </details>
 
@@ -159,6 +318,8 @@ Use job-insights tools to answer questions like:
 - Does Databricks sponsor H-1B? How much?
 - What does a senior engineer make at Google, base vs stock vs bonus?
 - Any layoffs at Meta in the last year? Rumors for next quarter?
+- Find startup and AI/ML hiring leads using `job_discovery_sources`; verify open roles on employer career pages and research the companies with the other tools.
+- Search Reddit for recent employee experiences at a company, using `search_reddit` alongside Blind and other sources.
 
 ## Server details
 
@@ -179,9 +340,14 @@ evidence for the agent to synthesize.
 
 The implemented sources are Blind's public company topic and post pages and
 MyVisaJobs public employer filing search, Indiana WARN notices, and recent SEC
-EDGAR restructuring filings. The server does not log in or use Blind's
+EDGAR restructuring filings, and opt-in TrueUp latest layoff reports. The server never enters credentials or uses Blind's
 `/search/` endpoint. Fetching Blind evidence requires operator permission
-from Teamblind. `culture_reviews` provides manual review sources by default.
+from Teamblind. The native Google Chrome handoff offers sign-in first for
+all registered, permitted HTML research sources (Blind, MyVisaJobs, Indiana WARN
+and TrueUp). `search_reddit` adds an approved compatible Reddit API search,
+while `culture_reviews` provides manual review sources by default.
+`job_discovery_sources` lists curated hiring and startup discovery references
+for manual review in both local and Registry installations.
 Levels.fyi is a separate MCP server that can be registered alongside this one.
 
 **Install metadata:** The release uses the GHCR image
@@ -191,7 +357,12 @@ needed for local startup.
 
 | Tool | Source | What it does |
 |---|---|---|
+| `authenticate_source(provider=None, company=None)` | Registered HTML providers | List registered sources or prepare a human sign-in/public-only session for one subsequent research tool. |
+| `release_auth_session(auth_session_id)` | Local MCP runtime | Revoke an unused authentication session. |
+| `check_browser_handoff(interactive=False)` | Local MCP runtime | Diagnose whether local browser handoff is configured; optional offline headed prompt test. |
 | `search_blind(company, topic, limit)` | Blind (public pages) | **M0 implemented.** One topic for one company. Topics cover all 10 areas below. |
+| `job_discovery_sources()` | Curated LinkedIn references | List user-selected startup and hiring leads with exact links and access limitations; no automated retrieval. |
+| `search_reddit(query, limit=10, subreddit=None, sort="relevance")` | Approved Reddit API or manual link | Search public posts by keyword, optionally within a subreddit. Returns source links and bounded excerpts, or explicit access status. |
 | `get_company_topics(company)` | Blind | **M0 implemented.** Builds candidate topic URLs offline, without verifying that the pages exist. |
 | `read_blind_post(url)` | Blind | **M0 implemented.** Full text (capped ~6,000 chars) of one public Blind post, comments included. |
 | `research_company(company, question, max_posts)` | Blind | **M0 implemented.** Expands a question into the right Blind topics, fetches those topic pages, ranks threads against the question, returns the top threads with sources. The *agent* synthesizes the answer — the tool returns evidence, not a verdict. |
@@ -199,7 +370,7 @@ needed for local startup.
 | `deep_dive_company(company, areas, max_posts_per_area)` | Blind | **M0 implemented.** The full 10-area checklist in one call. Pass `areas` to run a subset. |
 | `visa_sponsorship(company)` | MyVisaJobs public employer search | **M2 implemented.** H-1B LCA and green-card LC filing counts with source links, limitations, and a browser fallback. |
 | `green_card_sponsorship(company)` | MyVisaJobs public employer search | **M2 implemented.** Employer labor certification filing evidence, with source links and a browser fallback. |
-| `layoff_history(company)` | Indiana WARN / SEC EDGAR, with tracker links | **M3 implemented with limited coverage.** Dated notice records and restructuring filing leads, with headcounts where reported. |
+| `layoff_history(company)` | Indiana WARN / SEC EDGAR / optional TrueUp, with tracker links | **M3 implemented with limited coverage.** Dated notice records, restructuring filing leads and recent tracker reports, with headcounts where reported. |
 | `culture_reviews(company, max_posts_per_area)` | Blind with permission, plus browser links | **M4 implemented.** Culture, work-life balance, benefits, and red flags with per-source access status. |
 
 Compensation also comes from a **separate, first-party MCP server**:
@@ -322,10 +493,23 @@ coverage and access status of each source.
   under the [SEC fair access policy](https://www.sec.gov/search-filings/edgar-search-assistance/accessing-edgar-data).
   The returned date is the filing date. Review the filing to confirm whether
   it concerns layoffs and whether it discloses a headcount.
-- [Layoffs.fyi](https://layoffs.fyi/) and [TrueUp](https://www.trueup.io/layoffs)
-  are browser links for supplementary context. Layoffs.fyi uses an embedded
-  tracker and its [press page](https://layoffs.fyi/press/) describes access to
-  full exports. [TrueUp's terms](https://w.trueup.io/terms) restrict automation.
+- [TrueUp](https://www.trueup.io/layoffs) supplies supplementary recent tech
+  layoff reports from its visible Latest layoffs section. The source is selected
+  by default, but [TrueUp's terms](https://trueup.io/terms) restrict automated
+  access and collection. Confirm prior written authorization at first use in
+  the local offline permission prompt (or explicitly set
+  `JOB_INSIGHTS_TRUEUP_PERMISSION=1` only if authorized). Without confirmed
+  permission TrueUp remains a manual link. Robots policy must also allow the request. With browser authentication enabled,
+  sign-in or public-only access is offered before reading the tracker, even if it is public.
+  Matching is by published company name (case/whitespace normalized);
+  dates are reported dates, not confirmed effective dates, and counts may be
+  undisclosed. Employee-reported entries are identified. Only recognized
+  visible dated entries are parsed; no full-history export, private/profile
+  access, pagination, or tracker HTML caching is performed. Unrecognized
+  layouts return unavailable; validate the parser on an authorized local session.
+- [Layoffs.fyi](https://layoffs.fyi/) is a manual browser link for supplementary
+  context. Its embedded tracker and [press page](https://layoffs.fyi/press/)
+  describe access to full exports.
 
 Use WARN and SEC filings as primary evidence where available. Avoid summing
 records across sources because a notice and a filing can describe the same action.
@@ -339,12 +523,13 @@ and `JobInsightsAPI`. It returns the four areas with evidence links and access
 status. The post limit applies per area and accepts values from 1 to 20.
 
 - Glassdoor, Fishbowl, Comparably, Indeed, and Reddit are available as manual
-  browser sources. Check the employer, team, location, and review date before
+  browser sources in this tool. Call `search_reddit` separately for approved
+  compatible Reddit API access. Check the employer, team, location, and review date before
   quoting ratings or pros and cons. These sources require permission or
   restrict automated collection. [Glassdoor and Fishbowl terms](https://www.glassdoor.com/about/terms) · [Comparably terms](https://www.comparably.com/info/terms-of-service) · [Indeed terms](https://www.indeed.com/legal?hl=en_US) · [Reddit API access](https://support.reddithelp.com/hc/en-us/articles/14945211791892-Developer-Platform-Accessing-Reddit-Data)
-- Operators with Teamblind's permission can enable Blind evidence with the
-  server's shared permission setting described below. The default lookup
-  makes no network requests.
+- Blind is selected by default. Before the first provider request, the operator
+  must confirm Teamblind permission using the local prompt or an explicit
+  permission setting. Without confirmation the lookup returns manual links.
 
 Interpret the access status before drawing conclusions:
 
@@ -383,8 +568,9 @@ The first public release was `0.1.0`. [Initial Registry entry](https://registry.
 ## How it works (the honest version)
 
 There is **no public Blind API**. Automated access to Blind's public company
-and post pages requires permission from Teamblind. If you have that permission,
-set `JOB_INSIGHTS_BLIND_PERMISSION=1` in the server process environment.
+and post pages requires permission from Teamblind. Blind is selected by
+default; confirm prior written permission in the first-use offline browser
+prompt, or explicitly set `JOB_INSIGHTS_BLIND_PERMISSION=1` if authorized.
 This applies to `search_blind`, `read_blind_post`, `research_company`,
 `deep_dive_company`, and the Blind component of `culture_reviews`. The old
 `JOB_INSIGHTS_CULTURE_BLIND_PERMISSION` setting does not enable access.
@@ -398,8 +584,10 @@ This applies to `search_blind`, `read_blind_post`, `research_company`,
   locally, in our code. `/company/` pages are not disallowed.
 - **Honest User-Agent** (`job-insights-mcp/0.1`), **1.5s between requests**,
   **6h disk cache** (`.cache/`, repeat questions cost zero requests).
-- **No login, no cookies, no private channels.** Those are gated to verified
-  employees of that company.
+- **Human-assisted sign-in only.** With explicit operator opt-in and source permission,
+  a temporary local Chrome/Chromium context can be used for a sign-in-required public
+  research page; no credential entry by the server, cookie export, persistent
+  browser profile, or authenticated page cache. Private feeds/channels remain out of scope.
 - **Fails loudly.** Blind began returning 403 to automated requests around
   September 2026 (reported by payband-mcp, formerly blind-mcp). If that
   happens, the tools return a `BlindBlocked` error explaining it — never an
@@ -409,8 +597,8 @@ This applies to `search_blind`, `read_blind_post`, `research_company`,
   Terms of Use prohibit crawling / scraping / data mining without explicit
   permission from Teamblind. If Blind asks us to stop, we stop.
 
-The same rules apply to every source added in M2–M4: public pages or
-official APIs only, honest identification, cache + spacing, fail closed when
+The same rules apply to every source added in M2–M4: permitted research pages or
+official APIs only, honest identification, public cache + spacing, fail closed when
 robots permission cannot be verified, report blocks clearly, and do not evade
 access controls. payband-mcp's stance is the model here — it refused to spoof a
 browser UA to beat Blind's WAF and pivoted to job-board APIs instead.
@@ -422,8 +610,260 @@ Prior art worth reading before you extend this:
 - **teamblind-mcp** (`usrivastava92/teamblind-mcp`) — the other honest route:
   a Playwright browser where *you* log in yourself, and the server reuses
   your session to read your feed and private channels. It warns that
-  TeamBlind's ToS may prohibit browser automation. That is the route to take
-  if you want your own feed / private channels; it is not built here.
+  TeamBlind's ToS may prohibit browser automation. Our handoff is limited to
+  permitted research pages; personal feeds and private channels remain manual.
+
+## Curated startup and job discovery sources
+
+Call `job_discovery_sources()` from MCP (or
+`JobInsightsAPI().job_discovery_sources()` from Python) at the start of job
+and startup discovery. The same offline catalog is available in native
+desktop and Docker/Registry installations; no environment variables are
+required.
+
+| Source | Focus |
+|---|---|
+| [Venture With Grace](https://www.linkedin.com/company/venturewithgrace/posts/) | Startup ecosystem and hiring announcements |
+| [Harmonic](https://www.linkedin.com/company/harmonicai/home/) | Startup discovery, funding and growth leads |
+| [Grace Gong](https://www.linkedin.com/in/gracegong/) | Founder and investor network updates |
+
+These are curated starting points, not verified current job listings.
+All three return `browser_only`: review manually, or use an independently
+authorized search provider. LinkedIn restricts automated collection; the MCP
+does not scrape posts, automate its sign-in or register it with
+`authenticate_source`. A human login does not grant automated access.
+Do not count overlapping Venture With Grace and Grace Gong announcements as
+independent confirmation.
+
+For each promising lead, verify the active role, location and compensation
+against the employer's official careers page. Then use `company_profile`,
+`visa_sponsorship`, `green_card_sponsorship`, `culture_reviews`,
+`layoff_history`, and other evidence tools as relevant. Confirm current H-1B
+transfer and I-485 Supplement J willingness directly with the employer;
+historical filings are not a guarantee. Cite the original dated posting
+when one is actually available, and distinguish unreviewed links from evidence.
+
+## Reddit search
+
+Call `search_reddit(query="Acme work life balance", limit=10, subreddit="cscareerquestions", sort="relevance")`
+from MCP or `JobInsightsAPI().search_reddit(...)` in Python. Omit `subreddit`
+for a site-wide post search. `limit` is 1–25; `sort` supports
+`relevance`, `new`, `top`, `hot` and `comments` (sort by comment count,
+not comment search). Use this separately from `culture_reviews` and Blind
+tools to compare employee accounts, interview experiences or layoff rumors.
+
+Automated Reddit access needs explicit provider approval for the intended
+collection and use, not merely a Reddit account or browser login.
+For an already-approved, compatible external Data API integration, set these
+in the MCP server environment (native desktop or forwarded to Docker):
+
+- `JOB_INSIGHTS_REDDIT_PERMISSION=1` — attests approved access for this use.
+- `JOB_INSIGHTS_REDDIT_ACCESS_TOKEN` — valid OAuth bearer token for read access.
+  Obtain and rotate it using the authentication flow in your approved integration.
+- `JOB_INSIGHTS_REDDIT_USER_AGENT` — your registered app's truthful identifier
+  (format `platform:app-id:version (by /u/username)`).
+
+Do not put tokens in agent messages or commit them. The tool uses the documented
+`oauth.reddit.com` search endpoint, checks robots first, limits response size and
+request frequency, and never caches Reddit posts, follows redirects or attempts
+browser sign-in. Results contain source URLs, subreddit, title and a bounded
+excerpt from public posts; private/adult/quarantined posts are excluded.
+`searched` indicates a recognized result listing (possibly empty after filtering),
+`unavailable` indicates an access or response failure, and `browser_only`
+returns a manual search link without a provider request when credentials or
+approval are missing. No authentication errors silently become empty results.
+
+Compatibility is limited to approved access to the documented external API.
+Reddit stopped accepting new requests for the legacy public API on October 31,
+2026, and announced staged removal beginning January 12, 2027, with remaining
+legacy public API access ending in March 2027. Devvit is hosted on Reddit and
+is not a drop-in credential for this local Python MCP server. If your access
+does not support the endpoint, use the manual search link. See Reddit's
+[Responsible Builder Policy](https://support.reddithelp.com/hc/en-us/articles/42728983564564-Responsible-Builder-Policy),
+[API docs](https://www.reddit.com/dev/api/#GET_search),
+[developer FAQ](https://developers.reddit.com/docs/guides/faq), and
+[migration timeline](https://support.reddithelp.com/hc/en-us/articles/54353370049684-Changelog-October-8-2026).
+
+## Human-assisted authentication (local desktop)
+
+### Troubleshoot the local browser
+
+`make run` is the MCP stdio launch command, **not a terminal REPL**.
+It reads newline-delimited JSON-RPC from its MCP client. Typing an empty line
+produces a JSON-RPC parsing error in older versions; the current server rejects
+interactive terminal launch with a clearer message. Stop any manually launched
+server with Ctrl-C and let the coding agent start its own process.
+
+From the native checkout, run a standalone offline diagnostic instead:
+
+```bash
+make check-browser-handoff
+```
+
+A local Chrome window displays **Local browser handoff test**. Click Continue.
+The command reports `status: ready` if the headed window worked; it neither
+contacts Blind/TrueUp nor grants permission. If the test fails, its message
+describes the local browser error. The same diagnostic is available inside
+the coding agent as `check_browser_handoff(interactive=True)` on the
+`job-insights` MCP server. Call it with no arguments for noninteractive
+configuration status (`configured` is not proof of a functioning desktop;
+`disabled` indicates a noninteractive MCP process). This tests the actual MCP
+process, not an unrelated coding-agent browser host. If the MCP tool is missing,
+check the registered executable, checkout version and whether Codex was restarted.
+
+If an agent reports a browser-host error but no `job-insights` tool was invoked,
+ask it to use the MCP tool, not its standalone browser tool. The server
+publishes instructions directing the agent to call the evidence tools directly;
+it cannot control the agent's choice of tools. Verify the raw MCP response
+and its provider-specific note when diagnosing a failed login. A first-use
+authorization failure (e.g. Chrome unavailable, closed window, timeout) is
+reported as an error and is not saved as an explicit permission denial.
+Only an actual Skip decision is remembered. Retry in a new MCP call after fixing
+the local issue; never use browser automation to bypass provider restrictions.
+
+### Standalone, site-agnostic authentication tool
+
+Normal research still triggers authentication automatically; the agent does not
+need to call anything else. For workflows that want to separate authentication
+from evidence retrieval, the same MCP server also exposes:
+
+- `authenticate_source()`: list registered providers, whether each needs a
+  company argument, and its compatible research tools. No provider traffic.
+- `authenticate_source(provider="blind", company="Tekion")`: check source
+  permission and robots for a registered research page, open the local
+  sign-in/public-only choice, and wait for the human. An access choice creates
+  an opaque one-use `auth_session_id` valid for five minutes. For example,
+  `search_blind(company="Tekion", topic="culture", auth_session_id=<returned ID>)`
+  consumes that ID and reuses the live in-memory browser context or the
+  explicit public-only decision. Page confirmation and fresh access checks
+  still apply. The status `browser_ready` means the human confirmed the page,
+  not that the server independently verified an account login.
+- `release_auth_session(auth_session_id)`: immediately close an unused session.
+
+| Provider ID | Company argument | Compatible research tools |
+|---|---|---|
+| `blind` | Required | `search_blind`, `read_blind_post`, `research_company`, `deep_dive_company`, `culture_reviews` |
+| `trueup` | Optional | `layoff_history` |
+| `myvisajobs` | Required | `visa_sponsorship`, `green_card_sponsorship` |
+| `indiana_warn` | Optional | `layoff_history` |
+
+Each session is restricted to its registered provider, one matching tool call
+and the current local MCP process. There is at most one pending session per
+provider and four pending sessions overall. A single browser worker owns
+Playwright contexts, keeps them offline between calls, and closes them after
+consumption, expiry, release, or server shutdown. Opening another session for
+the same provider revokes the previous one. Expired or wrong-provider IDs
+fail explicitly; cancellation or login failure returns no usable ID, and an
+explicit public-only decision never leads to a sign-in retry in that call.
+No cookies, credentials, authenticated HTML, or persistent browser profiles
+are exported. Do not pass arbitrary website URLs or secrets to this tool.
+
+The authentication engine does not contain site-specific branching. To add
+another eligible HTML source, register its trusted policy, permission/robots
+preflight, allowed research URL builder, and matching research tool names in
+`client/auth_registry.py`; see [DESIGN.md](DESIGN.md#standalone-authentication-tool).
+API-only/manual-only providers (such as Reddit) are not registered. Browser
+handoff requires native local execution; Docker/headless installations list
+providers but return `unavailable` for interactive authentication.
+
+### Authentication flow
+
+Every evidence-retrieval tool call for a registered, permitted HTML source
+(Blind, TrueUp, MyVisaJobs and Indiana WARN) offers sign-in before retrieving
+evidence (including cached public results), once per provider per call.
+The server pauses and asks the operator to authenticate in headed Google Chrome (or explicitly selected bundled Chromium).
+Browser authentication is enabled by default for native `make run`, while direct
+executable/Docker use requires explicit opt-in on a graphical desktop.
+Sign-in alone does not grant permission for automated collection.
+Set source permission attestations only when authorized:
+
+- `JOB_INSIGHTS_BROWSER_AUTH=1` enables the provider-neutral human handoff for all
+  registered sources (currently Blind, MyVisaJobs, Indiana WARN and TrueUp).
+  Native `make run` defaults to this setting; `0` disables prompts.
+- Blind and TrueUp are **selected by default**; leave the two permission
+  environment variables unset on a native desktop. The first use of each
+  source opens a local, offline authorization prompt **before** accessing the
+  provider or reading cached evidence. Confirm only if you have prior written
+  permission covering automated collection and use. The decision is remembered
+  separately for each source for the MCP server process.
+- Set `JOB_INSIGHTS_BLIND_PERMISSION=0` or `JOB_INSIGHTS_TRUEUP_PERMISSION=0`
+  to explicitly disable that source. An explicit `1` is a permission
+  attestation, not just a feature toggle; use it only if authorized, including
+  on headless deployments. No prompt available, cancellation, or declining
+  results in no requests to that provider.
+
+Use a native local checkout on the machine where you can see a graphical
+browser (not the default headless Docker image or a remote MCP host). For
+Codex, for example:
+
+```toml
+[mcp_servers.job-insights]
+command = "make"
+args = ["--no-print-directory", "-C", "/absolute/path/to/mcp-job-insights", "run"]
+env = { JOB_INSIGHTS_BROWSER_AUTH = "1" }
+tool_timeout_sec = 420
+```
+
+No per-provider permission environment variables are necessary in this local
+configuration. The first Blind lookup or `layoff_history(company)` involving
+TrueUp will ask you to confirm provider permission. Restart the MCP server to
+reset the remembered decisions or after changing its environment. With this
+Make launch, `install-browser` is a prerequisite of `run`: it checks the
+installed Google Chrome browser headlessly, or installs bundled Chromium
+when `JOB_INSIGHTS_BROWSER_CHANNEL=chromium` is explicitly selected.
+Preflight output goes to stderr, leaving stdio for MCP. Chrome must already
+be installed by the operator; the server does not install or modify it.
+If using an installed `job-insights` command instead, run
+`make install-browser` from the checkout once with the same OS account.
+
+1. Ask the agent to run an evidence-retrieval tool such as
+   `search_blind`, `read_blind_post`, `research_company`,
+   `deep_dive_company`, `culture_reviews`, `layoff_history` (WARN and TrueUp),
+   `visa_sponsorship`, or `green_card_sponsorship`. After provider permission
+   and robots checks, an offline **Sign in to [provider]?** control window opens
+   before any evidence HTTP request or cached evidence read. This occurs even
+   when public evidence is already available. `get_company_topics` only lists
+   candidate URLs offline and does not prompt.
+2. Choose **Sign in** or **Use public evidence only**. The latter uses ordinary
+   public HTTP/cache for the rest of that tool call and never re-prompts for
+   authentication, even if a public page then requires login. Closing the
+   choice window, cancelling, or timing out stops that provider's access; it is not
+   treated as a public-only choice. Headless/browser-disabled use remains
+   public-only with explicit authorized provider permission.
+3. If you choose sign-in, a Google Chrome
+   research window and a separate **Job Insights — human sign-in** control
+   window open. Sign in yourself, even if the target page is public, including
+   any SSO/MFA. Return to the exact requested research page shown in the control
+   window. Select **Continue** only after completing sign-in. The server takes
+   the context offline and parses the already-rendered, permitted page without
+   a reload. Private feeds and channels remain out of scope.
+4. For ordinary research, the access choice is remembered only for the current tool call. If sign-in was
+   chosen, later topics reuse the same temporary provider context; each page
+   still needs confirmation. Cancel, timeout, a wrong destination or a
+   generic access denial stops browser access with no anonymous fallback or
+   automated retry. The first-use permission prompt and each provider's access-choice
+   prompt each have a 120-second deadline; the browser handoff has a separate
+   120-second total deadline per call. All ordinary-call browser contexts close
+   when the call completes or fails; the next evidence tool call offers sign-in
+   again, unless it consumes an explicit standalone authentication session.
+   A multi-provider call can prompt separately for each provider; increase your
+   MCP client tool timeout if necessary.
+
+A fresh isolated context is used even with installed Google Chrome; the
+server never connects to your existing signed-in Chrome profile. The
+standalone tool can transfer an isolated context in memory to one matching
+research call; other sessions remain separate. No password,
+MFA code, cookie, storage export, browser profile or authenticated
+HTML is saved or returned to the MCP client. Parsed source evidence is returned
+to your agent, so only proceed if you are authorized to share it with that
+agent. Offline handoff is a browser-level restriction, not an OS network sandbox.
+The feature does **not** retry generic HTTP 403/429 or access challenges, and
+never opens a provider browser after robots denials/unavailable policy. No private
+Blind feed, `/search/`, or browser-only culture-source scraping is enabled.
+Glassdoor, Fishbowl, Comparably and Indeed remain manual links under their
+existing access policies. SEC EDGAR, Crunchbase and Reddit retain separate
+official API access mechanisms; website sign-in does not authorize API access. New eligible HTML source adapters can register a
+`BrowserAuthPolicy` without modifying the browser engine; see [DESIGN.md](DESIGN.md#human-authentication-handoff).
 
 ## Development setup
 
@@ -444,7 +884,9 @@ its six-hour response cache under `~/.cache/job-insights` by default. Set
 | `make venv` | Create or validate the Python 3.12 virtual environment. |
 | `make resolve-requirements` | Sync the committed `requirements.txt` into the environment with uv. `make setup`, `make install`, and `make update-requirements` also sync it. |
 | `make` or `make tests` | Sync dependencies and run the offline unit and MCP stdio integration suites. `make test` is an alias. |
-| `make run` | Sync dependencies and start the local MCP server over stdio. |
+| `make run` | MCP client launch command: sync dependencies, prepare the selected browser (enabled by default), start stdio. Explicit `JOB_INSIGHTS_BROWSER_AUTH=0` skips browser preparation. |
+| `make check-browser-handoff` | Manually test the headed local browser with an offline Continue prompt. No provider requests or credentials. |
+| `make install-browser` | Check installed Google Chrome headlessly (default), or install bundled Chromium when `JOB_INSIGHTS_BROWSER_CHANNEL=chromium`. |
 | `make unit` / `make integration` | Run `tests/unit/` or `tests/integration/` separately. |
 | `make e2e` | Run the smoke test against public Blind pages with Teamblind permission and `JOB_INSIGHTS_BLIND_PERMISSION=1`. |
 | `make resolve` / `make update` | Resolve from `pyproject.toml` and refresh the lock and export. `update` upgrades within the declared constraints and syncs the environment. |
@@ -505,7 +947,7 @@ the v1 FastMCP API. Resolve and install dependencies through `uv`; use
 Register this server:
 
 ```bash
-claude mcp add --scope user job-insights -- /path/to/mcp-job-insights/.venv/bin/python /path/to/mcp-job-insights/server/server.py
+claude mcp add --scope user --transport stdio job-insights -- make --no-print-directory -C /absolute/path/to/mcp-job-insights JOB_INSIGHTS_BROWSER_AUTH=1 run
 ```
 
 Register the free Levels.fyi server separately:
@@ -524,8 +966,9 @@ Or in `~/.claude.json` / `.mcp.json`, together with Levels.fyi (M1):
 {
   "mcpServers": {
     "job-insights": {
-      "command": "/path/to/mcp-job-insights/.venv/bin/python",
-      "args": ["/path/to/mcp-job-insights/server/server.py"]
+      "command": "make",
+      "args": ["--no-print-directory", "-C", "/absolute/path/to/mcp-job-insights", "run"],
+      "env": { "JOB_INSIGHTS_BROWSER_AUTH": "1" }
     },
     "levels-fyi": {
       "type": "http",
@@ -535,9 +978,10 @@ Or in `~/.claude.json` / `.mcp.json`, together with Levels.fyi (M1):
 }
 ```
 
-If Teamblind has authorized automated access, add
-`"env": {"JOB_INSIGHTS_BLIND_PERMISSION": "1"}` to the `job-insights` server
-entry in the MCP client configuration. You can ask, in plain language:
+For native local first-use permission confirmation and sign-in, launch with
+the [browser authentication configuration](#human-assisted-authentication-local-desktop).
+Headless operators may use an explicit provider permission setting only if authorized.
+You can ask, in plain language:
 
 > "Use job-insights to find review sites for Tekion. Cite any culture and work-life balance threads you were able to retrieve."
 > "Does Google sponsor H-1B? Use job-insights."
@@ -549,16 +993,18 @@ In `~/.codex/config.toml`:
 
 ```toml
 [mcp_servers.job-insights]
-command = "/path/to/mcp-job-insights/.venv/bin/python"
-args = ["/path/to/mcp-job-insights/server/server.py"]
+command = "make"
+args = ["--no-print-directory", "-C", "/absolute/path/to/mcp-job-insights", "run"]
+env = { JOB_INSIGHTS_BROWSER_AUTH = "1" }
+tool_timeout_sec = 420
 
 [mcp_servers.levels-fyi]
 url = "https://mcp.levels.fyi/"
 ```
 
-If Teamblind has authorized automated access, add
-`env = { JOB_INSIGHTS_BLIND_PERMISSION = "1" }` under
-`[mcp_servers.job-insights]`. For a browser-based lookup, ask Codex to use
+For native first-use permission confirmation, use the
+[browser authentication configuration](#human-assisted-authentication-local-desktop).
+For a browser-based lookup, ask Codex to use
 `culture_reviews` for Tekion's review-site links.
 
 ## Verify the MCP server
@@ -623,9 +1069,9 @@ conclusions about ownership or funding stage.
 When providers resolve different names, the tool keeps each profile and sets
 `identity_conflict` to true. The overall company type remains `unknown`.
 
-Signed-in Blind automation remains deferred under the repository access policy.
-To read a private channel or a personal feed, sign in and browse directly
-through Blind in your browser.
+See [human-assisted authentication](#human-assisted-authentication-local-desktop)
+for permitted public research pages. To read a private channel or a personal feed,
+sign in and browse directly through Blind in your browser.
 
 ## What to build next
 

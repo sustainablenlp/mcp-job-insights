@@ -52,7 +52,7 @@ def review_browser_sources(company: str) -> list[dict[str, str]]:
             "status": BROWSER_ONLY,
             "browser_fallback_url": f"{REDDIT_SEARCH_URL}?{urlencode({'q': company})}",
             "coverage": "Community posts and discussions about working at an employer.",
-            "note": "Automated collection requires Reddit's approval and official Data API access.",
+            "note": "Call search_reddit for approved compatible API access; otherwise search manually.",
         }
     )
     return sources

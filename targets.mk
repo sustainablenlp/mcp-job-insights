@@ -1,4 +1,4 @@
-.PHONY: all help venv venv-bootstrap resolve-requirements update-requirements setup resolve requirements update release install installation unit integration tests test run e2e instructions
+.PHONY: all help venv venv-bootstrap resolve-requirements update-requirements setup resolve requirements update release install installation unit integration tests test run e2e instructions install-browser check-browser-handoff
 
 all: tests ## Run the offline test suites by default
 
@@ -50,7 +50,24 @@ tests: unit integration ## Run unit and integration tests (no live Blind request
 
 test: tests ## Alias for tests
 
-run: resolve-requirements ## Start the MCP server over stdio
+# Native Make launch is the desktop installation. The Docker image invokes
+# Python directly and remains noninteractive unless explicitly configured.
+JOB_INSIGHTS_BROWSER_AUTH ?= 1
+JOB_INSIGHTS_BROWSER_CHANNEL ?= chrome
+export JOB_INSIGHTS_BROWSER_CHANNEL
+
+install-browser: resolve-requirements ## Check installed Chrome or provision explicitly selected Chromium
+	@case "$(JOB_INSIGHTS_BROWSER_CHANNEL)" in \
+	  chrome) "$(VENV_PYTHON)" -m client.browser_auth --check-browser >&2 ;; \
+	  chromium) "$(VENV_PYTHON)" -m playwright install chromium >&2 ;; \
+	  *) printf '%s\n' 'JOB_INSIGHTS_BROWSER_CHANNEL must be chrome or chromium.' >&2; exit 1 ;; \
+	esac
+
+check-browser-handoff: install-browser ## Test the headed local Chrome prompt offline (no website or credentials)
+	@JOB_INSIGHTS_BROWSER_AUTH=1 "$(VENV_PYTHON)" -m client.browser_auth --check-handoff
+
+run: export JOB_INSIGHTS_BROWSER_AUTH := $(JOB_INSIGHTS_BROWSER_AUTH)
+run: $(if $(filter 1,$(JOB_INSIGHTS_BROWSER_AUTH)),install-browser,resolve-requirements) ## Start local MCP stdio (browser handoff on by default; client launches this)
 	@"$(VENV_PYTHON)" -m server.server
 
 e2e: resolve-requirements ## Run live end-to-end checks against public Blind pages

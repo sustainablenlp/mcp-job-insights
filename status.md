@@ -2,6 +2,20 @@
 
 ## Current state
 
+- Added a separate site-agnostic `authenticate_source` MCP tool, registered provider policies, and one-use in-memory authentication sessions on a dedicated browser worker. Existing research still automatically prompts by default; optional auth_session_id transfers the human's explicit sign-in/public-only choice to one matching call within five minutes. Added release, expiry, cancellation and provider routing tests. Offline verification: 205 unit tests and one MCP stdio integration test passed; live native validation is pending.
+
+- Native `make run` now defaults to browser handoff, with explicit headless opt-out. MCP initialization instructions direct clients to call the source tools directly; a new offline browser diagnostic verifies the actual MCP host, and terminal stdin is rejected clearly instead of parsing blank lines. Failed first-use permission prompts are surfaced and not persisted as denials. Offline verification: 193 unit tests and 1 stdio integration test passed. Live Mac/Codex verification remains pending.
+
+- All registered HTML evidence sources (Blind, TrueUp, MyVisaJobs, Indiana WARN) now offer sign-in before retrieval or public cache access after permission/robots checks. Choices are per provider per call; decline stays public-only and cancel/failure stops that provider without fallback. Offline topic listing never prompts.
+
+- Added `search_reddit` via approved, compatible OAuth API access with a manual link when unconfigured, no browser scraping or post cache. Documented native and headless settings and legacy API migration. Offline verification: 183 unit tests and 1 MCP integration test passed; live authenticated provider and API access remains unverified.
+
+- Native handoff now uses installed Google Chrome by default in fresh isolated contexts; bundled Chromium requires explicit browser-channel selection. The Make dependency validates Chrome headlessly or provisions Chromium. Live desktop sign-in is pending verification.
+
+- Blind and TrueUp are selected by default without per-source environment setup. On a native desktop the first-use offline prompt confirms prior written permission, remembering the decision per provider for the running MCP process; explicit 0 disables access. Headless use still requires an authorized explicit setting.
+
+- Added opt-in, local Chromium human-authentication handoff for permission-checked HTML sources registered with a provider-neutral policy (Blind, MyVisaJobs, Indiana WARN and opt-in TrueUp). All MCP tools share the browser lifecycle; official APIs and manual-only links keep their existing access rules. Browser control prompts keep MCP stdio intact; no credential handling, persistent login or authenticated caching. Provider access blocks remain fail-closed. Real sign-in needs operator validation on a local graphical desktop.
+
 - Fixed the company profile and MyVisaJobs review findings. Cross-provider name conflicts suppress the overall type, and sign-in pages report blocked rather than unavailable.
 
 - Added `company_profile` with SEC listing evidence and explicitly opted-in Crunchbase API access. Private Blind browsing remains manual under the repository's access rules.
@@ -62,6 +76,6 @@
 
 - Blind access is limited to public topic and post pages; `/search/`, authentication, and access-control workarounds are excluded.
 - Empty search results are reported as lack of matching public evidence, never as proof that a policy does not exist.
-- Automated WARN coverage covers Indiana. SEC requests require an operator contact email and a verifiable robots policy. TrueUp and Layoffs.fyi are supplementary browser sources.
+- Automated WARN coverage covers Indiana. SEC requests require an operator contact email and a verifiable robots policy. TrueUp is an optional latest-report source with written permission and a verifiable robots policy; otherwise it and Layoffs.fyi are supplementary browser links. Live TrueUp layout/sign-in validation is pending.
 - The current library API is `job_insights.JobInsightsAPI`; the MCP transport delegates to it. Source clients are in `client/`; adapter and Registry manifest are in `server/`.
 - The canonical repository and MCP Registry namespace use the `sustainablenlp` organization.

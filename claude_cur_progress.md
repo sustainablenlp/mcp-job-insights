@@ -2,6 +2,12 @@
 
 ## Progress
 
+- Added a site-agnostic authentication broker with trusted source registrations, short-lived one-use session handles, an explicit closure tool, and one thread-affine Playwright worker. Native research still auto-prompts without an explicit session ID. Offline/offsite access restrictions remain unchanged.
+
+- Clarified native MCP launch vs manual terminal usage; native Make launches default to browser handoff and the headless image remains noninteractive. Added MCP initialization instructions, offline local browser diagnostics, and explicit source errors for failed permission prompts. Updated tests and README; actual local graphical desktop verification remains pending.
+
+- Extended sign-in-first to all registered HTML adapters, including TrueUp and MyVisaJobs, before public evidence/cache and after permission/robots. Per-provider decisions are scoped to each tool invocation. Added the approved-API `search_reddit` tool with manual fallback, tests and README guidance. Live authentication/API verification remains pending.
+
 - Addressed review findings for company identity collisions and MyVisaJobs sign-in interstitials.
 
 - Added company profiles to the library and MCP, with source coverage and optional Crunchbase credentials. Updated the README's post-M5 section.
@@ -62,3 +68,13 @@
 ## Thoughts and insights
 
 - `README.md` is currently modified before implementation; preserve its roadmap content when updating it.
+
+- Added a shared, opt-in Playwright authentication handoff for registered HTML sources (Blind, MyVisaJobs and Indiana WARN) with reusable provider policies and shared HTTP transport integration, preserving source permission and robots checks, prompt in an isolated browser window, offline same-page snapshot and normal source parsing. Each MCP research call owns its temporary browser; other access failures remain blocked. Updated Make launch prerequisites, lock/export and docs. Live desktop sign-in is pending operator validation.
+
+- Added a permission-gated TrueUp latest layoff tracker adapter to the existing shared browser handoff and `layoff_history`. Without written provider authorization and operator opt-in it remains a manual link. Synthetic tests cover report parsing, SSO/401/login barriers, access denials, and cancellation. Live page-layout/sign-in verification remains pending.
+
+- Removed per-provider environment setup for native desktop operators: Blind and TrueUp default to selected, with an offline per-provider first-use authorization prompt and process-local decisions. Explicit 0 disables and explicit 1 remains an authorization attestation.
+
+- Changed the native handoff to installed Google Chrome by default and kept bundled Chromium as an explicit channel. No existing Chrome profile is attached; generic error and successful public-page behavior are unchanged.
+
+- Blind research now prefers authenticated browser access. Each tool-call scope asks for sign-in vs public-only after permission and robots checks, before evidence retrieval/cache reads. Decline suppresses later sign-in prompts; cancel or failure does not fall back. Other sources retain sign-in-on-demand.

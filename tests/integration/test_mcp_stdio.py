@@ -15,15 +15,20 @@ from mcp.client.stdio import stdio_client
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 SERVER_PATH = REPOSITORY_ROOT / "server" / "server.py"
 EXPECTED_TOOLS = {
+    "authenticate_source",
+    "release_auth_session",
+    "check_browser_handoff",
     "company_profile",
     "culture_reviews",
     "deep_dive_company",
     "get_company_topics",
     "green_card_sponsorship",
     "layoff_history",
+    "job_discovery_sources",
     "read_blind_post",
     "research_company",
     "search_blind",
+    "search_reddit",
     "visa_sponsorship",
 }
 
@@ -44,7 +49,10 @@ def test_stdio_lists_tools_and_calls_local_topic_api() -> None:
     with tempfile.TemporaryDirectory(prefix="job-insights-cache-") as cache_dir:
         environment = os.environ.copy()
         environment["JOB_INSIGHTS_CACHE_DIR"] = cache_dir
+        environment["JOB_INSIGHTS_BROWSER_AUTH"] = "0"
         environment["JOB_INSIGHTS_BLIND_PERMISSION"] = "0"
+        environment["JOB_INSIGHTS_TRUEUP_PERMISSION"] = "0"
+        environment["JOB_INSIGHTS_REDDIT_PERMISSION"] = "0"
         environment.pop("JOB_INSIGHTS_SEC_CONTACT_EMAIL", None)
         parameters = StdioServerParameters(
             command=sys.executable,
@@ -57,7 +65,41 @@ def test_stdio_lists_tools_and_calls_local_topic_api() -> None:
 async def _check_stdio(parameters: StdioServerParameters) -> None:
     async with stdio_client(parameters) as (read_stream, write_stream):
         async with ClientSession(read_stream, write_stream) as session:
-            await session.initialize()
+            initialized = await session.initialize()
+            assert "use the job-insights research tools directly" in initialized.instructions
+            assert "separate browser" in initialized.instructions
+            assert "call job_discovery_sources first" in initialized.instructions
+            discovery = await session.call_tool("job_discovery_sources", {})
+            assert not discovery.isError
+            assert {row["id"] for row in discovery.structuredContent["sources"]} == {
+                "venture_with_grace", "harmonic", "grace_gong",
+            }
+            assert all(row["status"] == "browser_only" for row in discovery.structuredContent["sources"])
+            diagnostic = await session.call_tool("check_browser_handoff", {})
+            assert not diagnostic.isError
+            assert diagnostic.structuredContent["enabled"] is False
+            assert diagnostic.structuredContent["status"] == "disabled"
+            assert diagnostic.structuredContent["provider_requests"] == 0
+            providers = await session.call_tool("authenticate_source", {})
+            assert not providers.isError
+            assert providers.structuredContent["status"] == "providers"
+            assert {p["provider"] for p in providers.structuredContent["providers"]} == {
+                "blind", "trueup", "myvisajobs", "indiana_warn",
+            }
+            disabled = await session.call_tool("authenticate_source", {"provider": "blind", "company": "Tekion"})
+            assert not disabled.isError
+            assert disabled.structuredContent["status"] == "unavailable"
+            assert "auth_session_id" not in disabled.structuredContent
+            invalid_provider = await session.call_tool("authenticate_source", {"provider": "https://example.com"})
+            assert invalid_provider.isError
+            invalid_session = await session.call_tool(
+                "search_blind", {"company": "Tekion", "topic": "culture", "auth_session_id": "invalid"}
+            )
+            assert invalid_session.isError
+            assert "expired" in invalid_session.content[0].text
+            released = await session.call_tool("release_auth_session", {"auth_session_id": "invalid"})
+            assert not released.isError
+            assert released.structuredContent["status"] == "not_found"
             tools = await session.list_tools()
             assert {tool.name for tool in tools.tools} == EXPECTED_TOOLS
             for tool in tools.tools:
@@ -97,6 +139,14 @@ async def _check_stdio(parameters: StdioServerParameters) -> None:
             invalid = await session.call_tool("culture_reviews", {"company": " "})
             assert invalid.isError
             assert "company must not be empty" in invalid.content[0].text
+            reddit = await session.call_tool("search_reddit", {"query": "Tekion culture", "subreddit": "cscareerquestions"})
+            assert not reddit.isError
+            assert reddit.structuredContent["status"] == "browser_only"
+            assert reddit.structuredContent["posts"] == []
+            assert "reddit.com/r/cscareerquestions/search" in reddit.structuredContent["browser_fallback_url"]
+            invalid = await session.call_tool("search_reddit", {"query": " "})
+            assert invalid.isError
+            assert "query must contain" in invalid.content[0].text
             reviews = await session.call_tool("culture_reviews", {"company": "Tekion"})
             assert not reviews.isError
             assert reviews.structuredContent["areas"]["culture"]["status"] == "browser_only"

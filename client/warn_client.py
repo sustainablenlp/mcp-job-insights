@@ -9,9 +9,14 @@ from urllib.parse import quote, urljoin, urlsplit
 
 from bs4 import BeautifulSoup
 
+from client.browser_auth import BrowserAuthPolicy
 from client.layoff_http import SourceAccessError
 
 WARN_URL = "https://www.in.gov/dwd/warn-notices/current-warn-notices/"
+WARN_BROWSER_POLICY = BrowserAuthPolicy(
+    "Indiana WARN", "www.in.gov", r"/dwd/warn-notices/current-warn-notices/?",
+    ("Indiana DWD",),
+)
 _COLUMNS = {"company", "city", "affected workers", "notice date", "lo/cl date", "notice type"}
 _CORPORATE_SUFFIX = re.compile(
     r"\s+(?P<suffix>incorporated|inc|corporation|corp|l\s*l\s*c|ltd|limited)$"

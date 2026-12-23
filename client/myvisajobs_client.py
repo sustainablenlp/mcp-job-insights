@@ -16,8 +16,16 @@ from urllib.robotparser import RobotFileParser
 import httpx
 from bs4 import BeautifulSoup
 
+from client.browser_auth import (
+    BrowserAuthError, BrowserAuthPolicy, classify_auth_response, read_authenticated,
+    read_preferred_authenticated,
+)
+
 BASE_URL = "https://www.myvisajobs.com"
 SEARCH_URL = f"{BASE_URL}/employers/search.aspx"
+VISA_BROWSER_POLICY = BrowserAuthPolicy(
+    "MyVisaJobs", "www.myvisajobs.com", r"/employers/search\.aspx",
+)
 USER_AGENT = "job-insights-mcp/0.1 (public company research)"
 CACHE_TTL_SECONDS = 6 * 60 * 60
 REQUEST_INTERVAL_SECONDS = 1.5
@@ -54,6 +62,10 @@ class MyVisaJobsError(RuntimeError):
 
 class MyVisaJobsBlocked(MyVisaJobsError):
     """The source denied access or robots.txt disallowed the request."""
+
+
+class MyVisaJobsAuthenticationRequired(MyVisaJobsBlocked):
+    """A genuine sign-in barrier, eligible for the opt-in human handoff."""
 
 
 class MyVisaJobsUnavailable(MyVisaJobsError):
@@ -127,10 +139,15 @@ class MyVisaJobsClient:
         self._last_request_at = time.monotonic()
         if response.status_code in (301, 302, 303, 307, 308):
             location = response.headers.get("Location", "")
-            target = urlparse(urljoin(url, location))
-            if target.scheme != "https" or target.hostname != "www.myvisajobs.com":
+            redirect = urljoin(url, location)
+            if classify_auth_response(response.status_code, location=redirect, policy=VISA_BROWSER_POLICY) == "sign_in":
+                raise MyVisaJobsAuthenticationRequired("MyVisaJobs requires sign-in for this page.")
+            target = urlparse(redirect)
+            if target.scheme != "https" or target.netloc != "www.myvisajobs.com":
                 raise MyVisaJobsBlocked("MyVisaJobs redirected outside its public HTTPS host.")
             raise MyVisaJobsUnavailable("MyVisaJobs redirected the request; retry in a browser.")
+        if response.status_code == 401 and classify_auth_response(401, response.text, policy=VISA_BROWSER_POLICY) == "sign_in":
+            raise MyVisaJobsAuthenticationRequired("MyVisaJobs requires sign-in (HTTP 401).")
         if response.status_code in (401, 403, 429):
             raise MyVisaJobsBlocked(
                 f"MyVisaJobs denied automated access (HTTP {response.status_code}); "
@@ -143,6 +160,11 @@ class MyVisaJobsClient:
         if len(response.content) > MAX_HTML_BYTES:
             raise MyVisaJobsUnavailable("MyVisaJobs response exceeded the 2 MB safety limit.")
         body = response.text
+        kind = classify_auth_response(200, body, policy=VISA_BROWSER_POLICY)
+        if kind == "sign_in":
+            raise MyVisaJobsAuthenticationRequired("MyVisaJobs requires sign-in for this page.")
+        if kind == "challenge":
+            raise MyVisaJobsBlocked("MyVisaJobs returned an access challenge; no workaround attempted.")
         self._write_cache(url, body)
         return body
 
@@ -156,20 +178,44 @@ class MyVisaJobsClient:
             raise MyVisaJobsUnavailable(
                 f"Could not verify MyVisaJobs robots.txt; refusing automated access: {exc}"
             ) from exc
+        if body.lstrip().startswith("<") or not re.search(r"^\s*User-agent\s*:", body, re.I | re.M):
+            raise MyVisaJobsUnavailable("Could not verify MyVisaJobs robots.txt; refusing access.")
         parser = RobotFileParser(robots_url)
         parser.parse(body.splitlines())
         self._robots = parser
         return parser
 
-    def _get_allowed(self, url: str) -> str:
+    def check_research_url(self, url: str) -> None:
+        """Verify robots without retrieving research evidence."""
         parsed = urlparse(url)
-        if parsed.scheme != "https" or parsed.hostname != "www.myvisajobs.com":
+        if parsed.scheme != "https" or parsed.netloc != "www.myvisajobs.com":
             raise MyVisaJobsError("Only public https://www.myvisajobs.com pages are accepted.")
         if not self._load_robots().can_fetch(USER_AGENT, url):
             raise MyVisaJobsBlocked(
                 "MyVisaJobs robots.txt disallows this request; use the browser fallback."
             )
-        return self._request(url)
+
+    def _get_allowed(self, url: str) -> str:
+        self.check_research_url(url)
+        try:
+            rendered = read_preferred_authenticated(url, VISA_BROWSER_POLICY)
+        except BrowserAuthError as exc:
+            raise MyVisaJobsAuthenticationRequired(str(exc)) from exc
+        if rendered is not None:
+            return rendered
+        try:
+            body = self._request(url)
+            kind = classify_auth_response(200, body, policy=VISA_BROWSER_POLICY)
+            if kind == "sign_in":
+                raise MyVisaJobsAuthenticationRequired("MyVisaJobs requires sign-in for this page.")
+            if kind == "challenge":
+                raise MyVisaJobsBlocked("MyVisaJobs returned an access challenge; no workaround attempted.")
+            return body
+        except MyVisaJobsAuthenticationRequired as exc:
+            try:
+                return read_authenticated(url, VISA_BROWSER_POLICY)
+            except BrowserAuthError as error:
+                raise MyVisaJobsAuthenticationRequired(str(error)) from exc
 
     @staticmethod
     def _parse_employers(html: str, company: str) -> list[dict[str, Any]]:
@@ -243,7 +289,7 @@ class MyVisaJobsClient:
                 **evidence,
                 "status": "searched",
                 "employers": employers,
-                "access_note": "Automated public-page access was permitted by robots.txt.",
+                "access_note": "Research page access was permitted by robots.txt; evidence is from the requested source.",
             }
         soup = BeautifulSoup(html, "html.parser")
         for node in soup.select("title, h1"):
